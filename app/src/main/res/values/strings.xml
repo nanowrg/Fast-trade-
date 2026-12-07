@@ -1,0 +1,35 @@
+<resources>
+    <string name="app_name">QuickTrade</string>
+    <string name="header_brand">quicktrade</string>
+    <string name="header_subtitle">USDT-FUTURES</string>
+    <string name="label_available_balance">Balance disponible</string>
+    <string name="label_entry_price">Entry Price</string>
+    <string name="label_stop_loss">Stop Loss</string>
+    <string name="label_risk_pct">% Riesgo</string>
+    <string name="action_market">Mercado</string>
+    <string name="action_calculate">Calcular</string>
+    <string name="action_execute_limit">Ejecutar LIMIT</string>
+    <string name="action_cancel">Cancelar</string>
+    <string name="action_confirm">Ejecutar</string>
+    <string name="action_close_position">Cerrar</string>
+    <string name="modal_confirm_title">Parámetros de Orden</string>
+    <string name="modal_size_label">Size</string>
+    <string name="modal_leverage_label">Leverage</string>
+    <string name="modal_margin_label">Margen Usado</string>
+    <string name="modal_max_loss_label">Pérdida máx en SL</string>
+    <string name="modal_liquidation_label">Liquidación</string>
+    <string name="log_panel_title">Consola / Log</string>
+    <string name="search_pair_placeholder">Buscar par USDT-FUTURES...</string>
+    <string name="theme_selector_title">Tema de terminal</string>
+    <string name="icon_selector_title">Icono de aplicación</string>
+    <string name="settings_title">Configuración</string>
+    <string name="settings_credentials_title">Credenciales Bitget API</string>
+    <string name="settings_bitunix_credentials_title">Credenciales Bitunix API</string>
+    <string name="settings_save_credentials">Guardar y Conectar</string>
+    <string name="settings_clear_credentials">Limpiar</string>
+    <string name="open_positions_title">Operaciones abiertas</string>
+    <string name="pending_orders_title">Órdenes pendientes</string>
+    <string name="tab_trade">Operar</string>
+    <string name="tab_operations">Operaciones</string>
+    <string name="settings_alerts_title">Alertas de operación</string>
+</resources>

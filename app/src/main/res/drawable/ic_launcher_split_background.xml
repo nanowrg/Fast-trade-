@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Upper-left diagonal cyber teal plane -->
+    <path android:pathData="M0,0 L108,0 L0,108 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="0"
+                android:startY="0"
+                android:endX="78"
+                android:endY="78"
+                android:type="linear">
+                <item android:color="#FF053844" android:offset="0" />
+                <item android:color="#FF071E26" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Lower-right diagonal cyber emerald plane -->
+    <path android:pathData="M108,0 L108,108 L0,108 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="108"
+                android:startY="108"
+                android:endX="30"
+                android:endY="30"
+                android:type="linear">
+                <item android:color="#FF053827" android:offset="0" />
+                <item android:color="#FF061B15" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Crisp diagonal seam highlight -->
+    <path
+        android:pathData="M0,108 L108,0"
+        android:strokeWidth="1.2"
+        android:strokeColor="#3300E5EE" />
+</vector>

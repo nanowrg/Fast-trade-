@@ -1,0 +1,6 @@
+{
+  "name": "QuickTrade",
+  "description": "Fast USDT-Futures limit order calculator and executor for Bitget and Bitunix with dynamic risk-based leverage, real-time position monitoring, trade alerts, and 18 terminal themes.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

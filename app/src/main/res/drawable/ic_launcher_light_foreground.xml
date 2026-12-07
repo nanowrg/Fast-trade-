@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Subtle tactile elevation shadow -->
+    <group
+        android:translateX="0.8"
+        android:translateY="1.4">
+        <path
+            android:fillColor="#1E072026"
+            android:pathData="M30,33 L41,33 L55,48 L41,63 L30,63 L44,48 Z" />
+        <path
+            android:fillColor="#1E072026"
+            android:pathData="M32,70 L42,70 L48,77 L38,77 Z" />
+        <path
+            android:fillColor="#1E072026"
+            android:pathData="M78,75 L67,75 L53,60 L67,45 L78,45 L64,60 Z" />
+        <path
+            android:fillColor="#1E072026"
+            android:pathData="M76,38 L66,38 L60,31 L70,31 Z" />
+    </group>
+
+    <!-- Left/Top: Deep Bitget Teal -->
+    <path android:pathData="M30,33 L41,33 L55,48 L41,63 L30,63 L44,48 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="30"
+                android:startY="33"
+                android:endX="55"
+                android:endY="63"
+                android:type="linear">
+                <item android:color="#FF00A6B8" android:offset="0" />
+                <item android:color="#FF007382" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:fillColor="#FF008A99"
+        android:pathData="M32,70 L42,70 L48,77 L38,77 Z" />
+
+    <!-- Right/Bottom: Deep Bitunix Jade -->
+    <path android:pathData="M78,75 L67,75 L53,60 L67,45 L78,45 L64,60 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="78"
+                android:startY="75"
+                android:endX="53"
+                android:endY="45"
+                android:type="linear">
+                <item android:color="#FF00AA69" android:offset="0" />
+                <item android:color="#FF007547" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:fillColor="#FF008D56"
+        android:pathData="M76,38 L66,38 L60,31 L70,31 Z" />
+
+    <!-- Dark Slate Central Nexus Diamond -->
+    <path
+        android:fillColor="#FF0D252E"
+        android:pathData="M54,49.5 L57.6,54 L54,58.5 L50.4,54 Z" />
+</vector>
