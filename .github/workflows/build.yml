@@ -1,0 +1,218 @@
+name: Auto Build APK
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Compute next version
+        id: version
+        run: |
+          set -euo pipefail
+          RAW_NAME="${{ github.event.repository.name }}"
+          CLEAN_NAME=$(echo "$RAW_NAME" | sed 's/[^a-zA-Z0-9._-]/-/g; s/^-*//; s/-*$//')
+          [ -z "$CLEAN_NAME" ] && CLEAN_NAME="App"
+          LAST_TAG=$(git tag -l "v*" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1 || true)
+          if [ -z "$LAST_TAG" ]; then
+            MAJOR=1
+            MINOR=0
+            PATCH=1
+          else
+            VER="${LAST_TAG#v}"
+            IFS='.' read -r MAJOR MINOR PATCH <<< "$VER"
+            PATCH=$((PATCH + 1))
+          fi
+          NEXT_TAG="v${MAJOR}.${MINOR}.${PATCH}"
+          VERSION_NAME="${MAJOR}.${MINOR}.${PATCH}"
+          VERSION_CODE=$((MAJOR * 10000 + MINOR * 100 + PATCH))
+          echo "app_name=${CLEAN_NAME}" >> "$GITHUB_OUTPUT"
+          echo "tag=${NEXT_TAG}" >> "$GITHUB_OUTPUT"
+          echo "name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.3.1"
+      - name: Cache release keystore
+        uses: actions/cache@v4
+        with:
+          path: ~/.android-release
+          key: release-keystore-v3-${{ github.repository }}
+      - name: Prepare keystores and Gradle init config
+        env:
+          APP_NAME: ${{ steps.version.outputs.app_name }}
+        run: |
+          set -euo pipefail
+          if [ ! -f debug.keystore ]; then
+            keytool -genkeypair -noprompt -keystore debug.keystore \
+              -storepass android -alias androiddebugkey -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+          mkdir -p ~/.android-release
+          eval "$(python3 - << 'EOF'
+          import os, pathlib, re, shlex
+
+          app_gradle = pathlib.Path("app/build.gradle.kts")
+          text = app_gradle.read_text(encoding="utf-8") if app_gradle.exists() else ""
+          idx = text.find("my-upload-key.jks")
+          section = text[max(0, idx - 300): idx + 700] if idx != -1 else text
+
+          def get_literal(key, default):
+              m = re.search(rf'{key}\s*=\s*"([^"]+)"', section)
+              return m.group(1) if m else default
+
+          store_pass = get_literal("storePassword", "android123")
+          key_alias = get_literal("keyAlias", "releasekey")
+          key_pass = get_literal("keyPassword", store_pass)
+
+          gh_env = os.environ.get("GITHUB_ENV")
+          if gh_env:
+              with open(gh_env, "a", encoding="utf-8") as f:
+                  for env_var in set(re.findall(r'System\.getenv\(\s*"([^"]+)"\s*\)', text)):
+                      val = key_alias if "ALIAS" in env_var.upper() else store_pass
+                      f.write(f"{env_var}={val}\n")
+
+          props = set(re.findall(r'(?:findProperty|gradleProperty|property)\(\s*"([^"]+)"\s*\)', text))
+          if props:
+              gp = pathlib.Path("gradle.properties")
+              existing = gp.read_text(encoding="utf-8") if gp.exists() else ""
+              with open(gp, "a", encoding="utf-8") as f:
+                  f.write("\n")
+                  for p in props:
+                      if f"{p}=" not in existing:
+                          val = key_alias if "alias" in p.lower() else store_pass
+                          f.write(f"{p}={val}\n")
+
+          for prop_file in set(re.findall(r'"([^"]+\.properties)"', text)):
+              pf = pathlib.Path(prop_file)
+              if not pf.exists():
+                  keys = set(re.findall(r'(?:getProperty|\[\s*)"([^"]+)"', text))
+                  lines = [
+                      "storeFile=my-upload-key.jks",
+                      f"storePassword={store_pass}",
+                      f"keyAlias={key_alias}",
+                      f"keyPassword={key_pass}",
+                  ]
+                  for k in keys:
+                      if k not in {"storeFile", "storePassword", "keyAlias", "keyPassword"}:
+                          lines.append(f"{k}={key_alias if 'alias' in k.lower() else store_pass}")
+                  pf.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+          print(f"STORE_PASS={shlex.quote(store_pass)}")
+          print(f"KEY_ALIAS={shlex.quote(key_alias)}")
+          print(f"KEY_PASS={shlex.quote(key_pass)}")
+          EOF
+          )"
+          if [ -n "${{ secrets.RELEASE_KEYSTORE_BASE64 }}" ]; then
+            echo "${{ secrets.RELEASE_KEYSTORE_BASE64 }}" | base64 -d > ~/.android-release/my-upload-key.jks
+          elif [ -f ~/.android-release/my-upload-key.jks ]; then
+            if ! keytool -list -keystore ~/.android-release/my-upload-key.jks -storepass "$STORE_PASS" -alias "$KEY_ALIAS" >/dev/null 2>&1; then
+              rm -f ~/.android-release/my-upload-key.jks
+            fi
+          fi
+          if [ ! -f ~/.android-release/my-upload-key.jks ]; then
+            keytool -genkeypair -noprompt -keystore ~/.android-release/my-upload-key.jks \
+              -storepass "$STORE_PASS" -alias "$KEY_ALIAS" -keypass "$KEY_PASS" \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=${APP_NAME} Release,O=${APP_NAME},C=CR"
+          fi
+          cp ~/.android-release/my-upload-key.jks ./my-upload-key.jks
+          if [ -d app ]; then
+            cp ~/.android-release/my-upload-key.jks ./app/my-upload-key.jks
+          fi
+          printf 'val targetVersionCode = %s\nval targetVersionName = "%s"\n' \
+            "${{ steps.version.outputs.code }}" "${{ steps.version.outputs.name }}" > /tmp/fix-signing.init.gradle.kts
+          cat << 'EOF' >> /tmp/fix-signing.init.gradle.kts
+          allprojects {
+              afterEvaluate {
+                  extensions.findByName("android")?.let { androidExt ->
+                      try {
+                          val defaultConfig = androidExt.javaClass.getMethod("getDefaultConfig").invoke(androidExt)
+                          defaultConfig.javaClass.methods.firstOrNull { it.name == "setVersionCode" && it.parameterCount == 1 }
+                              ?.invoke(defaultConfig, targetVersionCode)
+                          defaultConfig.javaClass.methods.firstOrNull { it.name == "setVersionName" && it.parameterCount == 1 }
+                              ?.invoke(defaultConfig, targetVersionName)
+
+                          val signingConfigs = androidExt.javaClass.getMethod("getSigningConfigs").invoke(androidExt)
+                          val releaseConfig = signingConfigs.javaClass.getMethod("findByName", String::class.java).invoke(signingConfigs, "release")
+                          if (releaseConfig != null) {
+                              val cls = releaseConfig.javaClass
+                              val sp = cls.getMethod("getStorePassword").invoke(releaseConfig) as? String
+                              val ka = cls.getMethod("getKeyAlias").invoke(releaseConfig) as? String
+                              val kp = cls.getMethod("getKeyPassword").invoke(releaseConfig) as? String
+                              val sf = cls.getMethod("getStoreFile").invoke(releaseConfig) as? java.io.File
+                              if (sp.isNullOrBlank()) {
+                                  cls.getMethod("setStorePassword", String::class.java).invoke(releaseConfig, "android123")
+                              }
+                              if (ka.isNullOrBlank()) {
+                                  cls.getMethod("setKeyAlias", String::class.java).invoke(releaseConfig, "releasekey")
+                              }
+                              if (kp.isNullOrBlank()) {
+                                  cls.getMethod("setKeyPassword", String::class.java).invoke(releaseConfig, "android123")
+                              }
+                              if (sf == null || !sf.exists()) {
+                                  cls.getMethod("setStoreFile", java.io.File::class.java).invoke(releaseConfig, rootProject.file("my-upload-key.jks"))
+                              }
+                          }
+                      } catch (e: Throwable) {
+                          println("Init config info: ${e.message}")
+                      }
+                  }
+              }
+          }
+          EOF
+      - name: Build release APK
+        run: gradle assembleRelease --init-script /tmp/fix-signing.init.gradle.kts --no-daemon
+      - name: Verify and stage release APK
+        env:
+          APP_NAME: ${{ steps.version.outputs.app_name }}
+        run: |
+          set -euo pipefail
+          FINAL_APK="app/build/outputs/apk/release/${APP_NAME}-${{ steps.version.outputs.tag }}.apk"
+          SIGNED_APK=$(find app/build/outputs/apk/release -maxdepth 1 -name "*.apk" ! -name "*-unsigned.apk" ! -name "${APP_NAME}-v*.apk" | head -n 1)
+          if [ -z "$SIGNED_APK" ]; then
+            echo "No signed release APK found" >&2
+            exit 1
+          fi
+          cp "$SIGNED_APK" "$FINAL_APK"
+          BUILD_TOOLS=$(ls /usr/local/lib/android/sdk/build-tools | sort -V | tail -n 1)
+          /usr/local/lib/android/sdk/build-tools/$BUILD_TOOLS/apksigner verify --verbose "$FINAL_APK"
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: ${{ steps.version.outputs.app_name }} ${{ steps.version.outputs.tag }}
+          generate_release_notes: true
+          make_latest: "true"
+          files: app/build/outputs/apk/release/${{ steps.version.outputs.app_name }}-${{ steps.version.outputs.tag }}.apk
+      - name: Upload APK to Telegram
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          APP_NAME: ${{ steps.version.outputs.app_name }}
+          APK_FILE: app/build/outputs/apk/release/${{ steps.version.outputs.app_name }}-${{ steps.version.outputs.tag }}.apk
+        run: |
+          set -euo pipefail
+          RESPONSE=$(curl -sS -F "chat_id=${TELEGRAM_CHAT_ID}" \
+            -F "document=@${APK_FILE}" \
+            -F "caption=🚀 ${APP_NAME} ${{ steps.version.outputs.tag }} | https://github.com/${{ github.repository }}/releases/tag/${{ steps.version.outputs.tag }}" \
+            "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendDocument")
+          echo "$RESPONSE" | grep -q '"ok":true' || { echo "Telegram upload failed: $RESPONSE" >&2; exit 1; }
