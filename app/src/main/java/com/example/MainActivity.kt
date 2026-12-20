@@ -96,6 +96,7 @@ class MainActivity : ComponentActivity() {
               onPassphraseChanged = viewModel::onPassphraseChanged,
               onSaveCredentials = viewModel::onSaveCredentialsClicked,
               onClearCredentials = viewModel::onClearCredentialsClicked,
+              onRevealActiveBitgetCredentials = viewModel::onRevealActiveBitgetCredentials,
               onBitunixApiKeyChanged = viewModel::onBitunixApiKeyChanged,
               onBitunixSecretKeyChanged = viewModel::onBitunixSecretKeyChanged,
               onSaveBitunixCredentials = viewModel::onSaveBitunixCredentialsClicked,
@@ -142,6 +143,7 @@ class MainActivity : ComponentActivity() {
               onDismissConfirmModal = viewModel::onDismissConfirmModal,
               onConfirmExecuteOrder = viewModel::onConfirmExecuteOrder,
               onDismissAlertBanner = viewModel::onDismissAlertBanner,
+              onPositionTimeframeSelected = viewModel::onPositionTimeframeChanged,
             )
           }
         }

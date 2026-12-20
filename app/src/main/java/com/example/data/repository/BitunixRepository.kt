@@ -11,6 +11,8 @@ import com.example.data.network.BitunixFlashCloseRequest
 import com.example.data.network.BitunixNetworkModule
 import com.example.data.network.BitunixPlaceOrderRequest
 import com.example.data.network.BitunixSigner
+import com.example.domain.model.CandlePoint
+import com.example.domain.model.ChartTimeframe
 import com.example.domain.model.ClosedTradeDelta
 import com.example.domain.model.ContractSpec
 import com.example.domain.model.ExchangeId
@@ -137,6 +139,40 @@ class BitunixRepository(
       bestBid = bestBid,
       bestAsk = bestAsk,
     )
+  }
+
+  override suspend fun fetchKlines(
+    symbol: String,
+    timeframe: ChartTimeframe,
+    limit: Int,
+  ): Result<List<CandlePoint>> = runCatching {
+    val response =
+      api.getKlines(
+        symbol = symbol,
+        interval = timeframe.bitunixInterval,
+        limit = limit.coerceIn(10, 200),
+      )
+    val rows = unwrapResponseNullable(response, "bitunix/kline").orEmpty()
+    rows
+      .mapNotNull { dto ->
+        val ts = dto.time?.takeIf { it > 0L } ?: return@mapNotNull null
+        val open = dto.open?.toDoubleOrNull()?.takeIf { it > 0.0 && it.isFinite() } ?: return@mapNotNull null
+        val highRaw = dto.high?.toDoubleOrNull()?.takeIf { it > 0.0 && it.isFinite() } ?: return@mapNotNull null
+        val lowRaw = dto.low?.toDoubleOrNull()?.takeIf { it > 0.0 && it.isFinite() } ?: return@mapNotNull null
+        val close = dto.close?.toDoubleOrNull()?.takeIf { it > 0.0 && it.isFinite() } ?: return@mapNotNull null
+        val vol = dto.baseVol?.toDoubleOrNull()?.takeIf { it >= 0.0 && it.isFinite() } ?: 0.0
+        CandlePoint(
+          timestampMillis = ts,
+          open = open,
+          high = maxOf(open, highRaw, lowRaw, close),
+          low = minOf(open, highRaw, lowRaw, close),
+          close = close,
+          volume = vol,
+        )
+      }
+      .associateBy { it.timestampMillis }
+      .values
+      .sortedBy { it.timestampMillis }
   }
 
   override suspend fun fetchOpenPositions(

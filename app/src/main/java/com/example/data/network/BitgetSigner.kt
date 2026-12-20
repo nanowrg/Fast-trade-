@@ -16,10 +16,18 @@ object BitgetSigner {
   @Volatile private var manualPassphrase: String = ""
 
   fun updateManualCredentials(apiKey: String, secretKey: String, passphrase: String) {
-    manualApiKey = apiKey.trim()
-    manualSecretKey = secretKey.trim()
-    manualPassphrase = passphrase.trim()
+    manualApiKey = cleanToken(apiKey)
+    manualSecretKey = cleanToken(secretKey)
+    manualPassphrase = cleanPassphrase(passphrase)
   }
+
+  private fun cleanToken(raw: String): String =
+    raw.filterNot { it.isWhitespace() || it == '\u200B' || it == '\u200C' || it == '\u200D' || it == '\uFEFF' || it.code < 0x20 || it.code == 0x7F }
+
+  private fun cleanPassphrase(raw: String): String =
+    raw
+      .filterNot { it == '\r' || it == '\n' || it == '\t' || it == '\u200B' || it == '\u200C' || it == '\u200D' || it == '\uFEFF' || it.code < 0x20 || it.code == 0x7F }
+      .trim()
 
   val apiKey: String
     get() = manualApiKey.ifBlank { BuildConfig.BITGET_API_KEY.trim() }
@@ -37,6 +45,11 @@ object BitgetSigner {
       secretKey != PLACEHOLDER_SECRET &&
       passphrase.isNotEmpty() &&
       passphrase != PLACEHOLDER_PASSPHRASE
+  }
+
+  fun isUsingBuildConfigFallback(): Boolean {
+    return (manualApiKey.isBlank() || manualSecretKey.isBlank() || manualPassphrase.isBlank()) &&
+      hasValidCredentials()
   }
 
   /**

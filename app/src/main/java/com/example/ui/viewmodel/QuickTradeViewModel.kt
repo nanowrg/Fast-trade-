@@ -15,6 +15,8 @@ import com.example.domain.math.EquityHistoryTracker
 import com.example.domain.math.QuickTradeCalculator
 import com.example.domain.model.AppIconStyle
 import com.example.domain.model.CalculationOutcome
+import com.example.domain.model.CandlePoint
+import com.example.domain.model.ChartTimeframe
 import com.example.domain.model.ClosedTradeDelta
 import com.example.domain.model.ContractSpec
 import com.example.domain.model.EquityPoint
@@ -27,6 +29,7 @@ import com.example.domain.model.OpenPosition
 import com.example.domain.model.OrderCalculationRequest
 import com.example.domain.model.OrderCalculationResult
 import com.example.domain.model.PendingOrder
+import com.example.domain.model.PositionPricePoint
 import com.example.domain.model.RiskTier
 import com.example.domain.model.TradeDirection
 import com.example.launcher.LauncherIconManager
@@ -85,6 +88,7 @@ data class QuickTradeUiState(
   val backgroundSyncEnabled: Boolean = true,
   val activeAlertBanner: TradeAlertBanner? = null,
   val availableBalanceUsdt: Double? = null,
+  val accountSyncError: String? = null,
   val accountLiveEquityUsdt: Double? = null,
   val accountUnrealizedPnl: Double = 0.0,
   val posMode: String = "one_way_mode",
@@ -93,6 +97,10 @@ data class QuickTradeUiState(
   val equityRange: EquityRange = EquityRange.SESSION,
   val isEquityCurveExpanded: Boolean = false,
   val openPositions: List<OpenPosition> = emptyList(),
+  val positionPriceHistory: Map<String, List<PositionPricePoint>> = emptyMap(),
+  val positionCandles: Map<String, List<CandlePoint>> = emptyMap(),
+  val positionChartTimeframes: Map<String, ChartTimeframe> = emptyMap(),
+  val loadingCandlePositionIds: Set<String> = emptySet(),
   val pendingOrders: List<PendingOrder> = emptyList(),
   val pendingSymbolPrices: Map<String, Double> = emptyMap(),
   val closingPositionIds: Set<String> = emptySet(),
@@ -126,6 +134,7 @@ data class QuickTradeUiState(
   val passphraseInput: String = "",
   val credentialsStatusMessage: String? = null,
   val hasBitgetCredentials: Boolean = BitgetSigner.hasValidCredentials(),
+  val isBitgetFromBuildConfig: Boolean = BitgetSigner.isUsingBuildConfigFallback(),
   // Bitunix credential inputs
   val bitunixApiKeyInput: String = "",
   val bitunixSecretKeyInput: String = "",
@@ -205,6 +214,11 @@ class QuickTradeViewModel(
   private val trackedStopLossByKey = mutableMapOf<String, Double>()
   private val manuallyClosedKeys = mutableSetOf<String>()
   private val firstSeenPositionTimeByKey = mutableMapOf<String, Long>()
+  private val positionPriceHistoryByExchange =
+    mutableMapOf<ExchangeId, MutableMap<String, MutableList<PositionPricePoint>>>()
+  private val candleCacheByKey = mutableMapOf<String, List<CandlePoint>>()
+  private val candleFetchedAtByKey = mutableMapOf<String, Long>()
+  private val positionTimeframesByExchange = mutableMapOf<ExchangeId, MutableMap<String, ChartTimeframe>>()
 
   private var isAppInForeground: Boolean = true
 
@@ -214,6 +228,7 @@ class QuickTradeViewModel(
   private var equityHistoryObserverJob: Job? = null
   private var alertDismissJob: Job? = null
   private var historyFetchJob: Job? = null
+  private var candlesFetchJob: Job? = null
 
   init {
     TradeAlertNotifier.ensureChannel(application.applicationContext)
@@ -275,6 +290,7 @@ class QuickTradeViewModel(
           secretKeyInput = bitgetCreds.secretKey,
           passphraseInput = bitgetCreds.passphrase,
           hasBitgetCredentials = BitgetSigner.hasValidCredentials(),
+          isBitgetFromBuildConfig = BitgetSigner.isUsingBuildConfigFallback(),
           bitunixApiKeyInput = bitunixCreds.apiKey,
           bitunixSecretKeyInput = bitunixCreds.secretKey,
           hasBitunixCredentials = BitunixSigner.hasValidCredentials(),
@@ -424,6 +440,7 @@ class QuickTradeViewModel(
     tickerJob?.cancel()
     accountAndPositionsJob?.cancel()
     historyFetchJob?.cancel()
+    candlesFetchJob?.cancel()
     viewModelScope.launch {
       preferences.setSelectedExchange(exchange)
       riskTierCache.clear()
@@ -439,10 +456,16 @@ class QuickTradeViewModel(
         state.copy(
           selectedExchange = exchange,
           availableBalanceUsdt = null,
+          accountSyncError = null,
           accountLiveEquityUsdt = null,
           accountUnrealizedPnl = 0.0,
           equityHistory = cachedSessionEquity.toList(),
           openPositions = emptyList(),
+          positionPriceHistory =
+            positionPriceHistoryByExchange[exchange]?.mapValues { it.value.toList() }.orEmpty(),
+          positionCandles = emptyMap(),
+          positionChartTimeframes = positionTimeframesByExchange[exchange]?.toMap().orEmpty(),
+          loadingCandlePositionIds = emptySet(),
           pendingOrders = emptyList(),
           pendingSymbolPrices = emptyMap(),
           closingPositionIds = emptySet(),
@@ -524,10 +547,12 @@ class QuickTradeViewModel(
           _uiState.update { state ->
             state.copy(
               availableBalanceUsdt = summary.availableUsdt,
+              accountSyncError = null,
               accountLiveEquityUsdt = equityVal,
               accountUnrealizedPnl = summary.unrealizedPnlSum,
               posMode = summary.posMode,
               openPositions = positions,
+              positionPriceHistory = recordPositionPriceSamples(exchange, positions),
               pendingOrders = orders,
               pendingSymbolPrices = pendingPrices,
               equityHistory = updatedCurve,
@@ -683,6 +708,16 @@ class QuickTradeViewModel(
             lastOrderError = false
           }
 
+          val balErr = balResult.exceptionOrNull()
+          if (balErr != null) {
+            val friendly = formatAccountError(exchange, balErr)
+            _uiState.update { it.copy(accountSyncError = friendly) }
+            if (!lastHadError) {
+              appendLog(LogLevel.WARN, "[${exchange.displayName}] Cuenta: $friendly")
+              lastHadError = true
+            }
+          }
+
           if (balResult.isSuccess || posResult.isSuccess || ordersResult.isSuccess) {
             val summary = balResult.getOrNull()
             val positions =
@@ -713,18 +748,30 @@ class QuickTradeViewModel(
               }
 
             _uiState.update { state ->
+              val tfMap = positionTimeframesByExchange[exchange].orEmpty()
+              val mappedCandles =
+                positions.mapNotNull { pos ->
+                  val tf = tfMap[pos.id] ?: ChartTimeframe.M5
+                  val cached = candleCacheByKey[candleCacheKey(exchange, pos.symbol, tf)]
+                  if (cached != null) pos.id to cached else null
+                }.toMap()
               state.copy(
                 availableBalanceUsdt = summary?.availableUsdt ?: state.availableBalanceUsdt,
+                accountSyncError = if (balResult.isSuccess) null else state.accountSyncError,
                 accountLiveEquityUsdt = equityVal,
                 accountUnrealizedPnl = summary?.unrealizedPnlSum ?: state.accountUnrealizedPnl,
                 posMode = summary?.posMode ?: state.posMode,
                 openPositions = positions,
+                positionPriceHistory = recordPositionPriceSamples(exchange, positions),
+                positionCandles = mappedCandles,
+                positionChartTimeframes = tfMap.toMap(),
                 pendingOrders = orders,
                 pendingSymbolPrices = pendingPrices,
                 equityHistory = updatedCurve,
               )
             }
-            lastHadError = false
+            syncPositionCandlesIfNeeded(exchange, positions, force = false)
+            if (balResult.isSuccess) lastHadError = false
             val pollDelayMs =
               when {
                 !isAppInForeground -> 4_000L
@@ -733,11 +780,15 @@ class QuickTradeViewModel(
               }
             delay(pollDelayMs)
           } else {
-            val err = balResult.exceptionOrNull() ?: posResult.exceptionOrNull()
+            val err = balErr ?: posResult.exceptionOrNull()
+            val friendly = err?.let { formatAccountError(exchange, it) }
+            if (friendly != null) {
+              _uiState.update { it.copy(accountSyncError = friendly) }
+            }
             if (!lastHadError) {
               appendLog(
                 LogLevel.WARN,
-                "[${exchange.displayName}] Sync cuenta pausado 3s: ${err?.message}",
+                "[${exchange.displayName}] Sync cuenta pausado 3s: ${friendly ?: err?.message}",
               )
               lastHadError = true
             }
@@ -830,6 +881,178 @@ class QuickTradeViewModel(
       key.startsWith("${exchange.id}:") && key !in activeKeys
     }
     return enriched.sortedByDescending { it.openedAtMillis }
+  }
+
+  private fun recordPositionPriceSamples(
+    exchange: ExchangeId,
+    positions: List<OpenPosition>,
+  ): Map<String, List<PositionPricePoint>> {
+    val map = positionPriceHistoryByExchange.getOrPut(exchange) { mutableMapOf() }
+    val activeIds = mutableSetOf<String>()
+    val now = System.currentTimeMillis()
+    val maxSamples = 90
+
+    for (pos in positions) {
+      activeIds.add(pos.id)
+      val samplePrice = pos.markPrice?.takeIf { it > 0.0 && it.isFinite() } ?: continue
+      val series = map.getOrPut(pos.id) { mutableListOf() }
+      val last = series.lastOrNull()
+      if (last == null || now - last.timestampMillis >= 700L || abs(samplePrice - last.price) > 1e-12) {
+        series.add(PositionPricePoint(timestampMillis = now, price = samplePrice))
+        if (series.size > maxSamples) {
+          series.removeAt(0)
+        }
+      }
+    }
+
+    map.keys.retainAll(activeIds)
+    return map.mapValues { it.value.toList() }
+  }
+
+  private fun candleCacheKey(
+    exchange: ExchangeId,
+    symbol: String,
+    timeframe: ChartTimeframe,
+  ): String = "${exchange.id}:${symbol.uppercase(Locale.US)}:${timeframe.label}"
+
+  fun onPositionTimeframeChanged(position: OpenPosition, timeframe: ChartTimeframe) {
+    val exchange = _uiState.value.selectedExchange
+    val tfMap = positionTimeframesByExchange.getOrPut(exchange) { mutableMapOf() }
+    tfMap[position.id] = timeframe
+    val cached = candleCacheByKey[candleCacheKey(exchange, position.symbol, timeframe)]
+    _uiState.update { state ->
+      val updatedCandles =
+        if (cached != null) state.positionCandles + (position.id to cached)
+        else state.positionCandles - position.id
+      state.copy(
+        positionChartTimeframes = tfMap.toMap(),
+        positionCandles = updatedCandles,
+        loadingCandlePositionIds =
+          if (cached == null) state.loadingCandlePositionIds + position.id
+          else state.loadingCandlePositionIds,
+      )
+    }
+    syncPositionCandlesIfNeeded(exchange, _uiState.value.openPositions, force = true, targetPositionId = position.id)
+  }
+
+  private fun syncPositionCandlesIfNeeded(
+    exchange: ExchangeId,
+    positions: List<OpenPosition>,
+    force: Boolean,
+    targetPositionId: String? = null,
+  ) {
+    if (positions.isEmpty()) return
+    val tfMap = positionTimeframesByExchange.getOrPut(exchange) { mutableMapOf() }
+    val activeIds = positions.map { it.id }.toSet()
+    tfMap.keys.retainAll(activeIds)
+
+    val now = System.currentTimeMillis()
+    val staleThresholdMs = if (isAppInForeground) 8_000L else 30_000L
+
+    data class CandleRequest(val symbol: String, val timeframe: ChartTimeframe, val cacheKey: String)
+
+    val requests =
+      positions
+        .map { pos ->
+          val tf = tfMap[pos.id] ?: ChartTimeframe.M5
+          val key = candleCacheKey(exchange, pos.symbol, tf)
+          pos.id to CandleRequest(pos.symbol, tf, key)
+        }
+        .filter { (posId, req) ->
+          val isTarget = targetPositionId != null && posId == targetPositionId
+          val lastAt = candleFetchedAtByKey[req.cacheKey] ?: 0L
+          val hasCache = candleCacheByKey.containsKey(req.cacheKey)
+          (force && isTarget) || !hasCache || (now - lastAt >= staleThresholdMs)
+        }
+        .map { it.second }
+        .distinctBy { it.cacheKey }
+
+    if (requests.isEmpty()) return
+    if (!force && candlesFetchJob?.isActive == true) return
+
+    val gateway = activeGateway(exchange)
+    val affectedPosIds =
+      positions
+        .filter { pos ->
+          val tf = tfMap[pos.id] ?: ChartTimeframe.M5
+          val key = candleCacheKey(exchange, pos.symbol, tf)
+          requests.any { it.cacheKey == key } && !candleCacheByKey.containsKey(key)
+        }
+        .map { it.id }
+        .toSet()
+
+    if (affectedPosIds.isNotEmpty()) {
+      _uiState.update { state ->
+        if (state.selectedExchange == exchange) {
+          state.copy(loadingCandlePositionIds = state.loadingCandlePositionIds + affectedPosIds)
+        } else state
+      }
+    }
+
+    val previousJob = if (force) candlesFetchJob else null
+    candlesFetchJob =
+      viewModelScope.launch {
+        previousJob?.cancel()
+        val fetched =
+          coroutineScope {
+            requests
+              .map { req ->
+                req to
+                  async {
+                    gateway.fetchKlines(
+                      symbol = req.symbol,
+                      timeframe = req.timeframe,
+                      limit = 64,
+                    )
+                  }
+              }
+              .mapNotNull { (req, deferred) ->
+                val result = deferred.await()
+                val candles = result.getOrNull()
+                if (!candles.isNullOrEmpty()) {
+                  req.cacheKey to candles
+                } else {
+                  null
+                }
+              }
+          }
+
+        val fetchedAt = System.currentTimeMillis()
+        fetched.forEach { (key, list) ->
+          candleCacheByKey[key] = list
+          candleFetchedAtByKey[key] = fetchedAt
+        }
+        // Always stamp attempted keys lightly so offline errors don't spin on every 750ms poll
+        val attemptedKeys = requests.map { it.cacheKey }.toSet()
+        attemptedKeys.forEach { key ->
+          if (fetched.none { it.first == key }) {
+            candleFetchedAtByKey[key] = fetchedAt - (staleThresholdMs / 2L)
+          }
+        }
+
+        _uiState.update { state ->
+          if (state.selectedExchange != exchange) return@update state
+          val curTfMap = positionTimeframesByExchange[exchange].orEmpty()
+          val mapped =
+            state.openPositions.mapNotNull { pos ->
+              val tf = curTfMap[pos.id] ?: ChartTimeframe.M5
+              val cached = candleCacheByKey[candleCacheKey(exchange, pos.symbol, tf)]
+              if (cached != null) pos.id to cached else null
+            }.toMap()
+          val clearedIds =
+            state.openPositions
+              .filter { pos ->
+                val tf = curTfMap[pos.id] ?: ChartTimeframe.M5
+                candleCacheKey(exchange, pos.symbol, tf) in attemptedKeys
+              }
+              .map { it.id }
+              .toSet()
+          state.copy(
+            positionCandles = mapped,
+            loadingCandlePositionIds = state.loadingCandlePositionIds - clearedIds,
+          )
+        }
+      }
   }
 
   private suspend fun fetchPendingSymbolPrices(
@@ -1134,13 +1357,13 @@ class QuickTradeViewModel(
 
   fun onSaveCredentialsClicked() {
     val state = _uiState.value
-    val key = state.apiKeyInput.trim()
-    val secret = state.secretKeyInput.trim()
-    val pass = state.passphraseInput.trim()
+    val key = cleanToken(state.apiKeyInput)
+    val secret = cleanToken(state.secretKeyInput)
+    val pass = cleanPassphrase(state.passphraseInput)
 
     if (key.isEmpty() || secret.isEmpty() || pass.isEmpty()) {
       _uiState.update {
-        it.copy(credentialsStatusMessage = "Completa API Key, Secret Key y Passphrase.")
+        it.copy(credentialsStatusMessage = "✗ Completa API Key, Secret Key y Passphrase.")
       }
       return
     }
@@ -1155,15 +1378,63 @@ class QuickTradeViewModel(
           secretKeyInput = secret,
           passphraseInput = pass,
           hasBitgetCredentials = valid,
-          credentialsStatusMessage = "Credenciales Bitget guardadas.",
+          isBitgetFromBuildConfig = BitgetSigner.isUsingBuildConfigFallback(),
+          accountSyncError = if (state.selectedExchange == ExchangeId.BITGET) null else it.accountSyncError,
+          credentialsStatusMessage = "Guardadas. Verificando conexión con Bitget...",
         )
       }
-      appendLog(LogLevel.INFO, "Credenciales Bitget actualizadas.")
       syncBackgroundWorkerSchedule()
+
+      val testResult = bitgetRepo.fetchAccountBalance()
+      testResult
+        .onSuccess { summary ->
+          _uiState.update {
+            it.copy(
+              availableBalanceUsdt =
+                if (it.selectedExchange == ExchangeId.BITGET) summary.availableUsdt
+                else it.availableBalanceUsdt,
+              accountLiveEquityUsdt =
+                if (it.selectedExchange == ExchangeId.BITGET)
+                  summary.liveEquityUsdt ?: summary.availableUsdt
+                else it.accountLiveEquityUsdt,
+              posMode =
+                if (it.selectedExchange == ExchangeId.BITGET) summary.posMode else it.posMode,
+              accountSyncError =
+                if (it.selectedExchange == ExchangeId.BITGET) null else it.accountSyncError,
+              credentialsStatusMessage =
+                "✓ Conectado a Bitget · Disponible: ${QuickTradeCalculator.formatUsdt(summary.availableUsdt)} USDT",
+            )
+          }
+          appendLog(LogLevel.INFO, "Bitget conectado correctamente.")
+        }
+        .onFailure { err ->
+          val msg = formatAccountError(ExchangeId.BITGET, err)
+          _uiState.update {
+            it.copy(
+              accountSyncError =
+                if (it.selectedExchange == ExchangeId.BITGET) msg else it.accountSyncError,
+              credentialsStatusMessage = "✗ $msg",
+            )
+          }
+          appendLog(LogLevel.WARN, "[Bitget] Error al verificar API: $msg")
+        }
+
       if (state.selectedExchange == ExchangeId.BITGET) {
         refreshClosedHistoryIfNeeded(ExchangeId.BITGET)
         startAccountAndPositionsPolling(ExchangeId.BITGET)
       }
+    }
+  }
+
+  fun onRevealActiveBitgetCredentials() {
+    if (!BitgetSigner.hasValidCredentials()) return
+    _uiState.update {
+      it.copy(
+        apiKeyInput = BitgetSigner.apiKey,
+        secretKeyInput = BitgetSigner.secretKey,
+        passphraseInput = BitgetSigner.passphrase,
+        credentialsStatusMessage = "Credenciales activas cargadas. Usa los botones de ver o copiar.",
+      )
     }
   }
 
@@ -1176,10 +1447,15 @@ class QuickTradeViewModel(
       previousPositionsByExchange.remove(ExchangeId.BITGET)
       closedDeltasByExchange.remove(ExchangeId.BITGET)
       sessionEquityByExchange.remove(ExchangeId.BITGET)
+      positionPriceHistoryByExchange.remove(ExchangeId.BITGET)
+      positionTimeframesByExchange.remove(ExchangeId.BITGET)
+      candleCacheByKey.keys.removeAll { it.startsWith("${ExchangeId.BITGET.id}:") }
+      candleFetchedAtByKey.keys.removeAll { it.startsWith("${ExchangeId.BITGET.id}:") }
       val isBitget = _uiState.value.selectedExchange == ExchangeId.BITGET
       if (isBitget) {
         accountAndPositionsJob?.cancel()
         historyFetchJob?.cancel()
+        candlesFetchJob?.cancel()
       }
       _uiState.update {
         it.copy(
@@ -1187,11 +1463,17 @@ class QuickTradeViewModel(
           secretKeyInput = "",
           passphraseInput = "",
           hasBitgetCredentials = BitgetSigner.hasValidCredentials(),
+          isBitgetFromBuildConfig = BitgetSigner.isUsingBuildConfigFallback(),
           availableBalanceUsdt = if (isBitget) null else it.availableBalanceUsdt,
+          accountSyncError = if (isBitget) null else it.accountSyncError,
           accountLiveEquityUsdt = if (isBitget) null else it.accountLiveEquityUsdt,
           accountUnrealizedPnl = if (isBitget) 0.0 else it.accountUnrealizedPnl,
           equityHistory = if (isBitget) emptyList() else it.equityHistory,
           openPositions = if (isBitget) emptyList() else it.openPositions,
+          positionPriceHistory = if (isBitget) emptyMap() else it.positionPriceHistory,
+          positionCandles = if (isBitget) emptyMap() else it.positionCandles,
+          positionChartTimeframes = if (isBitget) emptyMap() else it.positionChartTimeframes,
+          loadingCandlePositionIds = if (isBitget) emptySet() else it.loadingCandlePositionIds,
           pendingOrders = if (isBitget) emptyList() else it.pendingOrders,
           credentialsStatusMessage = "Credenciales Bitget eliminadas.",
         )
@@ -1212,12 +1494,12 @@ class QuickTradeViewModel(
 
   fun onSaveBitunixCredentialsClicked() {
     val state = _uiState.value
-    val key = state.bitunixApiKeyInput.trim()
-    val secret = state.bitunixSecretKeyInput.trim()
+    val key = cleanToken(state.bitunixApiKeyInput)
+    val secret = cleanToken(state.bitunixSecretKeyInput)
 
     if (key.isEmpty() || secret.isEmpty()) {
       _uiState.update {
-        it.copy(bitunixStatusMessage = "Completa API Key y Secret Key de Bitunix.")
+        it.copy(bitunixStatusMessage = "✗ Completa API Key y Secret Key de Bitunix.")
       }
       return
     }
@@ -1230,16 +1512,86 @@ class QuickTradeViewModel(
           bitunixApiKeyInput = key,
           bitunixSecretKeyInput = secret,
           hasBitunixCredentials = BitunixSigner.hasValidCredentials(),
-          bitunixStatusMessage = "Credenciales Bitunix guardadas.",
+          accountSyncError = if (state.selectedExchange == ExchangeId.BITUNIX) null else it.accountSyncError,
+          bitunixStatusMessage = "Guardadas. Verificando conexión con Bitunix...",
         )
       }
-      appendLog(LogLevel.INFO, "Credenciales Bitunix actualizadas.")
       syncBackgroundWorkerSchedule()
+
+      val testResult = bitunixRepo.fetchAccountBalance()
+      testResult
+        .onSuccess { summary ->
+          _uiState.update {
+            it.copy(
+              availableBalanceUsdt =
+                if (it.selectedExchange == ExchangeId.BITUNIX) summary.availableUsdt
+                else it.availableBalanceUsdt,
+              accountLiveEquityUsdt =
+                if (it.selectedExchange == ExchangeId.BITUNIX)
+                  summary.liveEquityUsdt ?: summary.availableUsdt
+                else it.accountLiveEquityUsdt,
+              posMode =
+                if (it.selectedExchange == ExchangeId.BITUNIX) summary.posMode else it.posMode,
+              accountSyncError =
+                if (it.selectedExchange == ExchangeId.BITUNIX) null else it.accountSyncError,
+              bitunixStatusMessage =
+                "✓ Conectado a Bitunix · Disponible: ${QuickTradeCalculator.formatUsdt(summary.availableUsdt)} USDT",
+            )
+          }
+          appendLog(LogLevel.INFO, "Bitunix conectado correctamente.")
+        }
+        .onFailure { err ->
+          val msg = formatAccountError(ExchangeId.BITUNIX, err)
+          _uiState.update {
+            it.copy(
+              accountSyncError =
+                if (it.selectedExchange == ExchangeId.BITUNIX) msg else it.accountSyncError,
+              bitunixStatusMessage = "✗ $msg",
+            )
+          }
+          appendLog(LogLevel.WARN, "[Bitunix] Error al verificar API: $msg")
+        }
+
       if (state.selectedExchange == ExchangeId.BITUNIX) {
         refreshContracts(ExchangeId.BITUNIX)
         refreshClosedHistoryIfNeeded(ExchangeId.BITUNIX)
         startAccountAndPositionsPolling(ExchangeId.BITUNIX)
       }
+    }
+  }
+
+  private fun cleanToken(raw: String): String =
+    raw.filterNot { it.isWhitespace() || it == '\u200B' || it == '\u200C' || it == '\u200D' || it == '\uFEFF' || it.code < 0x20 || it.code == 0x7F }
+
+  private fun cleanPassphrase(raw: String): String =
+    raw
+      .filterNot { it == '\r' || it == '\n' || it == '\t' || it == '\u200B' || it == '\u200C' || it == '\u200D' || it == '\uFEFF' || it.code < 0x20 || it.code == 0x7F }
+      .trim()
+
+  private fun formatAccountError(exchange: ExchangeId, err: Throwable): String {
+    val apiErr = err as? ExchangeApiException
+    val code = apiErr?.apiCode
+    val rawMsg = err.message ?: "Error desconocido"
+    return when {
+      err is IllegalArgumentException && rawMsg.contains("Unexpected char", ignoreCase = true) ->
+        "La clave o passphrase contiene caracteres inválidos o saltos de línea."
+      exchange == ExchangeId.BITGET && code == "40006" ->
+        "API Key no existe en Bitget (40006). Verifica haberla copiado completa."
+      exchange == ExchangeId.BITGET && code == "40009" ->
+        "Firma inválida (40009). El Secret Key no coincide con esta API Key."
+      exchange == ExchangeId.BITGET && code == "40018" ->
+        "IP no autorizada (40018). Quita la restricción de IP en Bitget o añade tu IP actual."
+      exchange == ExchangeId.BITGET && code == "40019" ->
+        "Passphrase incorrecto (40019). Revisa mayúsculas y minúsculas."
+      exchange == ExchangeId.BITGET && (code == "40017" || code == "40007" || code == "40020") ->
+        "La API Key no tiene permisos de Futuros ($code). Activa lectura y trading de Futuros."
+      exchange == ExchangeId.BITGET && code == "40008" ->
+        "Hora del teléfono desincronizada (40008). Activa fecha y hora automática."
+      exchange == ExchangeId.BITUNIX && (code == "10002" || code == "10003" || code == "10007") ->
+        "Credenciales o firma inválidas en Bitunix ($code). Revisa API Key y Secret Key."
+      exchange == ExchangeId.BITUNIX && code == "10004" ->
+        "IP no autorizada en Bitunix ($code). Revisa la whitelist de IPs."
+      else -> rawMsg
     }
   }
 
@@ -1252,10 +1604,15 @@ class QuickTradeViewModel(
       previousPositionsByExchange.remove(ExchangeId.BITUNIX)
       closedDeltasByExchange.remove(ExchangeId.BITUNIX)
       sessionEquityByExchange.remove(ExchangeId.BITUNIX)
+      positionPriceHistoryByExchange.remove(ExchangeId.BITUNIX)
+      positionTimeframesByExchange.remove(ExchangeId.BITUNIX)
+      candleCacheByKey.keys.removeAll { it.startsWith("${ExchangeId.BITUNIX.id}:") }
+      candleFetchedAtByKey.keys.removeAll { it.startsWith("${ExchangeId.BITUNIX.id}:") }
       val isBitunix = _uiState.value.selectedExchange == ExchangeId.BITUNIX
       if (isBitunix) {
         accountAndPositionsJob?.cancel()
         historyFetchJob?.cancel()
+        candlesFetchJob?.cancel()
       }
       _uiState.update {
         it.copy(
@@ -1263,10 +1620,15 @@ class QuickTradeViewModel(
           bitunixSecretKeyInput = "",
           hasBitunixCredentials = false,
           availableBalanceUsdt = if (isBitunix) null else it.availableBalanceUsdt,
+          accountSyncError = if (isBitunix) null else it.accountSyncError,
           accountLiveEquityUsdt = if (isBitunix) null else it.accountLiveEquityUsdt,
           accountUnrealizedPnl = if (isBitunix) 0.0 else it.accountUnrealizedPnl,
           equityHistory = if (isBitunix) emptyList() else it.equityHistory,
           openPositions = if (isBitunix) emptyList() else it.openPositions,
+          positionPriceHistory = if (isBitunix) emptyMap() else it.positionPriceHistory,
+          positionCandles = if (isBitunix) emptyMap() else it.positionCandles,
+          positionChartTimeframes = if (isBitunix) emptyMap() else it.positionChartTimeframes,
+          loadingCandlePositionIds = if (isBitunix) emptySet() else it.loadingCandlePositionIds,
           pendingOrders = if (isBitunix) emptyList() else it.pendingOrders,
           bitunixStatusMessage = "Credenciales Bitunix eliminadas.",
         )

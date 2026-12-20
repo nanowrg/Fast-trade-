@@ -27,6 +27,13 @@ interface BitunixApiService {
     @Query("symbols") symbols: String
   ): Response<BitunixApiResponse<List<BitunixTickerDto>>>
 
+  @GET("/api/v1/futures/market/kline")
+  suspend fun getKlines(
+    @Query("symbol") symbol: String,
+    @Query("interval") interval: String,
+    @Query("limit") limit: Int = 60,
+  ): Response<BitunixApiResponse<List<BitunixKlineDto>>>
+
   @GET("/api/v1/futures/position/get_pending_positions")
   suspend fun getPendingPositions(
     @Query("symbol") symbol: String? = null

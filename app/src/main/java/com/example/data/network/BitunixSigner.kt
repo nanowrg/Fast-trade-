@@ -15,10 +15,13 @@ object BitunixSigner {
     private set
 
   fun updateCredentials(apiKey: String, secretKey: String, takerFeePct: Double = 0.06) {
-    this.apiKey = apiKey.trim()
-    this.secretKey = secretKey.trim()
+    this.apiKey = cleanToken(apiKey)
+    this.secretKey = cleanToken(secretKey)
     this.takerFeeRate = (takerFeePct / 100.0).coerceIn(0.0, 0.05)
   }
+
+  private fun cleanToken(raw: String): String =
+    raw.filterNot { it.isWhitespace() || it == '\u200B' || it == '\u200C' || it == '\u200D' || it == '\uFEFF' || it.code < 0x20 || it.code == 0x7F }
 
   fun hasValidCredentials(): Boolean = apiKey.isNotEmpty() && secretKey.isNotEmpty()
 

@@ -204,4 +204,16 @@ data class BitunixHistoryPositionDto(
   val mtime: String? = null,
 )
 
+@JsonClass(generateAdapter = true)
+data class BitunixKlineDto(
+  val open: String? = null,
+  val high: String? = null,
+  val low: String? = null,
+  val close: String? = null,
+  val baseVol: String? = null,
+  val quoteVol: String? = null,
+  val time: Long? = null,
+)
+
+
 

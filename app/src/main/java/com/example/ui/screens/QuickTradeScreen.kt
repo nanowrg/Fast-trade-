@@ -105,6 +105,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.domain.math.QuickTradeCalculator
+import com.example.domain.model.ChartTimeframe
 import com.example.domain.model.EquityRange
 import com.example.domain.model.ExchangeId
 import com.example.domain.model.ExposedRiskSummary
@@ -158,6 +159,7 @@ fun QuickTradeScreen(
   onDismissConfirmModal: () -> Unit,
   onConfirmExecuteOrder: () -> Unit,
   onDismissAlertBanner: () -> Unit,
+  onPositionTimeframeSelected: (OpenPosition, ChartTimeframe) -> Unit = { _, _ -> },
 ) {
   if (uiState.activeTab != MainTab.TRADE) {
     BackHandler { onSelectTab(MainTab.TRADE) }
@@ -324,6 +326,40 @@ fun QuickTradeScreen(
                 modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
               ) {
+                uiState.accountSyncError
+                  ?.takeIf { uiState.availableBalanceUsdt == null }
+                  ?.let { syncErr ->
+                    Surface(
+                      color = tradingColors.shortAccent.copy(alpha = 0.14f),
+                      shape = RoundedCornerShape(14.dp),
+                      modifier =
+                        Modifier.fillMaxWidth()
+                          .clip(RoundedCornerShape(14.dp))
+                          .clickable { onOpenSettings() }
+                          .testTag("account_sync_error_banner"),
+                    ) {
+                      Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                      ) {
+                        Icon(
+                          imageVector = Icons.Rounded.WarningAmber,
+                          contentDescription = "Error de conexión API",
+                          tint = tradingColors.shortAccent,
+                          modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                          text = "$syncErr  (Toca para revisar API)",
+                          style = MaterialTheme.typography.bodySmall,
+                          fontWeight = FontWeight.SemiBold,
+                          color = tradingColors.shortAccent,
+                          modifier = Modifier.weight(1f),
+                        )
+                      }
+                    }
+                  }
+
                 AccountEquityCurveCard(
                   totalEquityUsdt = uiState.totalAccountEquityUsdt,
                   points = uiState.equityHistory,
@@ -485,8 +521,13 @@ fun QuickTradeScreen(
                   OpenPositionCard(
                     exchange = uiState.selectedExchange,
                     position = latestPos,
+                    candles = uiState.positionCandles[latestPos.id].orEmpty(),
+                    timeframe = uiState.positionChartTimeframes[latestPos.id] ?: ChartTimeframe.M5,
+                    isLoadingCandles = latestPos.id in uiState.loadingCandlePositionIds,
+                    priceHistory = uiState.positionPriceHistory[latestPos.id].orEmpty(),
                     isClosing = latestPos.id in uiState.closingPositionIds,
                     onRequestClose = { onRequestClosePosition(latestPos) },
+                    onTimeframeSelected = { tf -> onPositionTimeframeSelected(latestPos, tf) },
                   )
                 }
               }
@@ -505,12 +546,17 @@ fun QuickTradeScreen(
               OperationsTabView(
                 exchange = uiState.selectedExchange,
                 positions = uiState.openPositions,
+                positionPriceHistory = uiState.positionPriceHistory,
+                positionCandles = uiState.positionCandles,
+                positionChartTimeframes = uiState.positionChartTimeframes,
+                loadingCandlePositionIds = uiState.loadingCandlePositionIds,
                 pendingOrders = uiState.pendingOrders,
                 pendingSymbolPrices = effectivePendingPrices,
                 closingPositionIds = uiState.closingPositionIds,
                 cancelingOrderIds = uiState.cancelingOrderIds,
                 onRequestClosePosition = onRequestClosePosition,
                 onCancelPendingOrder = onCancelPendingOrder,
+                onTimeframeSelected = onPositionTimeframeSelected,
                 modifier = Modifier.fillMaxSize(),
               )
             }
@@ -833,6 +879,7 @@ private fun QuickTradeHeader(
               color =
                 when {
                   !uiState.hasActiveCredentials -> MaterialTheme.colorScheme.onSurfaceVariant
+                  uiState.accountSyncError != null -> tradingColors.shortAccent
                   hasOpen -> pnlColor
                   else -> tradingColors.longAccent
                 },

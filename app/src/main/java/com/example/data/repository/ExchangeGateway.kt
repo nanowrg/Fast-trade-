@@ -1,5 +1,7 @@
 package com.example.data.repository
 
+import com.example.domain.model.CandlePoint
+import com.example.domain.model.ChartTimeframe
 import com.example.domain.model.ClosedTradeDelta
 import com.example.domain.model.ContractSpec
 import com.example.domain.model.ExchangeId
@@ -42,6 +44,12 @@ interface ExchangeGateway {
   suspend fun fetchRiskTiers(symbol: String): Result<List<RiskTier>>
 
   suspend fun fetchTicker(symbol: String): Result<LiveTicker>
+
+  suspend fun fetchKlines(
+    symbol: String,
+    timeframe: ChartTimeframe,
+    limit: Int = 60,
+  ): Result<List<CandlePoint>> = Result.success(emptyList())
 
   suspend fun fetchOpenPositions(contractMap: Map<String, ContractSpec>): Result<List<OpenPosition>>
 

@@ -1,7 +1,13 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +29,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.HourglassTop
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -32,7 +42,12 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,13 +62,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.domain.math.PositionMetricsCalculator
 import com.example.domain.math.QuickTradeCalculator
+import com.example.domain.model.CandlePoint
+import com.example.domain.model.ChartTimeframe
 import com.example.domain.model.ExchangeId
 import com.example.domain.model.OpenPosition
 import com.example.domain.model.PendingOrder
+import com.example.domain.model.PositionPricePoint
 import com.example.domain.model.TradeDirection
-import com.example.ui.components.DualOutcomeEntryBar
 import com.example.ui.components.OdometerText
+import com.example.ui.components.PositionLevelChart
 import com.example.ui.components.PulsingStatusDot
 import com.example.ui.components.rememberBreathingBorderColor
 import com.example.ui.theme.JetBrainsMonoFontFamily
@@ -62,17 +81,23 @@ import java.math.BigDecimal
 import java.math.RoundingMode
 import java.util.Locale
 import kotlin.math.abs
+import kotlinx.coroutines.delay
 
 @Composable
 fun OperationsTabView(
   exchange: ExchangeId,
   positions: List<OpenPosition>,
+  positionPriceHistory: Map<String, List<PositionPricePoint>>,
+  positionCandles: Map<String, List<CandlePoint>>,
+  positionChartTimeframes: Map<String, ChartTimeframe>,
+  loadingCandlePositionIds: Set<String>,
   pendingOrders: List<PendingOrder>,
   pendingSymbolPrices: Map<String, Double>,
   closingPositionIds: Set<String>,
   cancelingOrderIds: Set<String>,
   onRequestClosePosition: (OpenPosition) -> Unit,
   onCancelPendingOrder: (PendingOrder) -> Unit,
+  onTimeframeSelected: (OpenPosition, ChartTimeframe) -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val tradingColors = LocalTradingColors.current
@@ -351,8 +376,13 @@ fun OperationsTabView(
             OpenPositionCard(
               exchange = exchange,
               position = pos,
+              candles = positionCandles[pos.id].orEmpty(),
+              timeframe = positionChartTimeframes[pos.id] ?: ChartTimeframe.M5,
+              isLoadingCandles = pos.id in loadingCandlePositionIds,
+              priceHistory = positionPriceHistory[pos.id].orEmpty(),
               isClosing = pos.id in closingPositionIds,
               onRequestClose = { onRequestClosePosition(pos) },
+              onTimeframeSelected = { tf -> onTimeframeSelected(pos, tf) },
             )
           }
         }
@@ -365,10 +395,32 @@ fun OperationsTabView(
 fun OpenPositionCard(
   exchange: ExchangeId,
   position: OpenPosition,
+  candles: List<CandlePoint> = emptyList(),
+  timeframe: ChartTimeframe = ChartTimeframe.M5,
+  isLoadingCandles: Boolean = false,
+  priceHistory: List<PositionPricePoint> = emptyList(),
   isClosing: Boolean,
   onRequestClose: () -> Unit,
+  onTimeframeSelected: (ChartTimeframe) -> Unit = {},
 ) {
   val tradingColors = LocalTradingColors.current
+  var isExpanded by rememberSaveable(position.id) { mutableStateOf(false) }
+
+  // Lightweight 30s clock tick so elapsed trade duration stays fresh without churning recompositions
+  val nowMillis by
+    produceState(initialValue = System.currentTimeMillis(), key1 = position.id) {
+      while (true) {
+        delay(30_000L)
+        value = System.currentTimeMillis()
+      }
+    }
+
+  val analytics = remember(position) { PositionMetricsCalculator.analyze(position) }
+  val durationText =
+    remember(position.openedAtMillis, nowMillis) {
+      PositionMetricsCalculator.formatDuration(position.openedAtMillis, nowMillis)
+    }
+
   val isLong = position.direction == TradeDirection.LONG
   val dirColor = if (isLong) tradingColors.longAccent else tradingColors.shortAccent
   val isPnlPos = position.unrealizedPnl >= 0.0
@@ -393,7 +445,7 @@ fun OpenPositionCard(
     if (isAboveBeOrProfitable) tradingColors.longAccent else tradingColors.shortAccent
 
   val beLabel =
-    if (exchange == ExchangeId.BITGET && position.isBreakEvenExchangeNative) "BE" else "BE(Data)"
+    if (exchange == ExchangeId.BITGET && position.isBreakEvenExchangeNative) "BE" else "PE"
   val cardShape = RoundedCornerShape(22.dp)
 
   Surface(
@@ -405,7 +457,9 @@ fun OpenPositionCard(
         .clip(cardShape)
         .border(
           width = 1.dp,
-          color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f),
+          color =
+            if (analytics.isSlProtected) tradingColors.longAccent.copy(alpha = 0.36f)
+            else MaterialTheme.colorScheme.outline.copy(alpha = 0.22f),
           shape = cardShape,
         )
         // Subtle 2dp vertical PnL state strip along the left edge
@@ -419,58 +473,130 @@ fun OpenPositionCard(
         .testTag("open_position_card_${position.symbol}"),
   ) {
     Column(
-      modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
-      verticalArrangement = Arrangement.spacedBy(10.dp),
+      modifier =
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 12.dp),
+      verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+      // Tappable header row expands/collapses chart & extra technical details without interfering with chart scrub
       Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier =
+          Modifier.fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable { isExpanded = !isExpanded }
+            .padding(vertical = 4.dp)
+            .testTag("position_card_expand_${position.symbol}"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
       ) {
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
-          modifier = Modifier.weight(1f),
+        Column(
+          modifier = Modifier.weight(1f).padding(end = 6.dp),
+          verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
-          Text(
-            text = position.symbol,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-          Surface(
-            color = dirColor.copy(alpha = 0.16f),
-            shape = CircleShape,
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
           ) {
             Text(
-              text = "${position.direction.label} ${position.leverage}x",
-              fontFamily = JetBrainsMonoFontFamily,
-              fontSize = 10.sp,
+              text = position.symbol,
+              style = MaterialTheme.typography.titleMedium,
               fontWeight = FontWeight.Bold,
-              color = dirColor,
-              modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+              color = MaterialTheme.colorScheme.onSurface,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
             )
+            Surface(
+              color = dirColor.copy(alpha = 0.16f),
+              shape = CircleShape,
+            ) {
+              Text(
+                text = "${position.direction.label} ${position.leverage}x",
+                fontFamily = JetBrainsMonoFontFamily,
+                fontSize = 9.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = dirColor,
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+              )
+            }
+            if (analytics.isSlProtected) {
+              Surface(
+                color = tradingColors.longAccent.copy(alpha = 0.16f),
+                shape = CircleShape,
+                modifier =
+                  Modifier.border(
+                      1.dp,
+                      tradingColors.longAccent.copy(alpha = 0.45f),
+                      CircleShape,
+                    )
+                    .testTag("sl_protected_badge_${position.symbol}"),
+              ) {
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(2.dp),
+                  modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                ) {
+                  Icon(
+                    imageVector = Icons.Rounded.VerifiedUser,
+                    contentDescription = "Stop Loss protegido",
+                    tint = tradingColors.longAccent,
+                    modifier = Modifier.size(10.dp),
+                  )
+                  Text(
+                    text = "Protegida",
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontSize = 8.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = tradingColors.longAccent,
+                    maxLines = 1,
+                  )
+                }
+              }
+            }
+          }
+
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            OdometerText(
+              text =
+                "$pnlPrefix$${QuickTradeCalculator.formatUsdt(abs(position.unrealizedPnl))}$roeStr",
+              style =
+                TextStyle(
+                  fontFamily = JetBrainsMonoFontFamily,
+                  fontSize = 12.5.sp,
+                  fontWeight = FontWeight.Bold,
+                ),
+              color = pnlColor,
+            )
+            if (durationText != "--") {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                modifier = Modifier.testTag("position_duration_${position.symbol}"),
+              ) {
+                Icon(
+                  imageVector = Icons.Rounded.Schedule,
+                  contentDescription = "Duración abierta",
+                  tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                  modifier = Modifier.size(10.dp),
+                )
+                Text(
+                  text = durationText,
+                  fontFamily = JetBrainsMonoFontFamily,
+                  fontSize = 9.5.sp,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  maxLines = 1,
+                )
+              }
+            }
           }
         }
 
         Row(
           verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-          OdometerText(
-            text =
-              "$pnlPrefix$${QuickTradeCalculator.formatUsdt(abs(position.unrealizedPnl))}$roeStr",
-            style =
-              TextStyle(
-                fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-              ),
-            color = pnlColor,
-          )
-
           OutlinedButton(
             onClick = onRequestClose,
             enabled = !isClosing,
@@ -482,7 +608,7 @@ fun OpenPositionCard(
                 contentColor = closeBtnColor,
               ),
             border = BorderStroke(1.dp, closeBtnColor.copy(alpha = 0.55f)),
-            modifier = Modifier.heightIn(min = 38.dp).testTag("close_position_${position.id}"),
+            modifier = Modifier.heightIn(min = 48.dp).testTag("close_position_${position.id}"),
           ) {
             if (isClosing) {
               CircularProgressIndicator(
@@ -494,7 +620,7 @@ fun OpenPositionCard(
               Icon(
                 imageVector = Icons.Rounded.Close,
                 contentDescription = null,
-                modifier = Modifier.size(14.dp),
+                modifier = Modifier.size(13.dp),
               )
               Spacer(modifier = Modifier.width(3.dp))
               Text(
@@ -505,22 +631,169 @@ fun OpenPositionCard(
               )
             }
           }
+
+          Icon(
+            imageVector =
+              if (isExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+            contentDescription = if (isExpanded) "Contraer detalles" else "Expandir detalles",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp),
+          )
         }
       }
 
-      HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.16f))
+      // Compact risk/R-multiple summary pills (Stats #1 & #2)
+      Row(
+        modifier = Modifier.fillMaxWidth().testTag("position_stats_strip_${position.symbol}"),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        val slPnl = analytics.signedPnlAtSlUsdt
+        val (slPillText, slPillColor) =
+          when {
+            slPnl == null -> "Sin SL" to tradingColors.consoleWarn
+            analytics.isSlProtected && slPnl > 0.01 ->
+              "SL +$${QuickTradeCalculator.formatUsdt(slPnl)}" to tradingColors.longAccent
+            analytics.isSlProtected -> "SL en BE" to tradingColors.longAccent
+            else ->
+              "SL -$${QuickTradeCalculator.formatUsdt(abs(slPnl))}" to tradingColors.shortAccent
+          }
+        MetricMiniChip(text = slPillText, color = slPillColor)
 
-      DualOutcomeEntryBar(
-        direction = position.direction,
-        entryPrice = position.entryPrice,
-        stopLossPrice = position.stopLossPrice,
-        breakEvenPrice = position.breakEvenPrice,
-        takeProfitPrice = position.takeProfitPrice,
-        markPrice = position.markPrice,
+        analytics.rMultiple?.let { rVal ->
+          val rSign = if (rVal >= 0.0) "+" else ""
+          val rColor = if (rVal >= 0.0) tradingColors.longAccent else tradingColors.shortAccent
+          MetricMiniChip(
+            text = "$rSign${String.format(Locale.US, "%.2f", rVal)}R",
+            color = rColor,
+          )
+        }
+
+        val tpPnl = analytics.signedPnlAtTpUsdt
+        val rr = analytics.riskRewardRatio
+        if (tpPnl != null && tpPnl > 0.0) {
+          val rrSuffix = rr?.let { " · 1:${String.format(Locale.US, "%.1f", it)}" }.orEmpty()
+          MetricMiniChip(
+            text = "TP +$${QuickTradeCalculator.formatUsdt(tpPnl)}$rrSuffix",
+            color = tradingColors.longAccent,
+          )
+        }
+      }
+
+      // Always-visible interactive candlestick & level chart (compact 142dp -> expanded 242dp)
+      PositionLevelChart(
+        position = position,
+        candles = candles,
+        timeframe = timeframe,
+        isLoadingCandles = isLoadingCandles,
+        priceHistory = priceHistory,
+        analytics = analytics,
         beLabel = beLabel,
-        pricePlace = position.pricePlace,
+        expanded = isExpanded,
+        onTimeframeSelected = onTimeframeSelected,
       )
+
+      // Expandable extra technical details (Visual Improvement #3)
+      AnimatedVisibility(
+        visible = isExpanded,
+        enter = expandVertically() + fadeIn(),
+        exit = shrinkVertically() + fadeOut(),
+      ) {
+        val qtyStr =
+          BigDecimal.valueOf(position.size)
+            .setScale(position.volumePlace.coerceIn(0, 8), RoundingMode.DOWN)
+            .stripTrailingZeros()
+            .toPlainString()
+        val entryStr = QuickTradeCalculator.formatPrice(position.entryPrice, position.pricePlace)
+        val beStr =
+          position.breakEvenPrice?.let {
+            QuickTradeCalculator.formatPrice(it, position.pricePlace)
+          } ?: "--"
+        val slStr =
+          position.stopLossPrice?.let {
+            QuickTradeCalculator.formatPrice(it, position.pricePlace)
+          } ?: "--"
+        val liqStr =
+          position.liquidationPrice?.let {
+            QuickTradeCalculator.formatPrice(it, position.pricePlace)
+          } ?: "--"
+        val tpStr =
+          position.takeProfitPrice?.let {
+            QuickTradeCalculator.formatPrice(it, position.pricePlace)
+          }
+
+        Column(
+          modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.16f))
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            StatColumn(label = "Entry", value = entryStr)
+            StatColumn(
+              label = if (exchange == ExchangeId.BITGET) "Equilibrio (BE)" else "Equilibrio (PE)",
+              value = beStr,
+              valueColor = tradingColors.consoleInfo,
+            )
+            StatColumn(
+              label = if (analytics.isSlProtected) "SL ✓" else "SL",
+              value = slStr,
+              valueColor =
+                when {
+                  position.stopLossPrice == null -> MaterialTheme.colorScheme.onSurfaceVariant
+                  analytics.isSlProtected -> tradingColors.longAccent
+                  else -> tradingColors.shortAccent
+                },
+            )
+            if (tpStr != null) {
+              StatColumn(label = "TP", value = tpStr, valueColor = tradingColors.longAccent)
+            }
+          }
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            StatColumn(
+              label = "Tamaño",
+              value = "$qtyStr ($${QuickTradeCalculator.formatUsdt(analytics.notionalUsdt)})",
+            )
+            StatColumn(
+              label = "Margen",
+              value = "${QuickTradeCalculator.formatUsdt(position.marginUsed)} USDT",
+            )
+            StatColumn(
+              label = "Liquidación",
+              value = liqStr,
+              valueColor = tradingColors.consoleWarn,
+            )
+          }
+        }
+      }
     }
+  }
+}
+
+@Composable
+private fun MetricMiniChip(
+  text: String,
+  color: androidx.compose.ui.graphics.Color,
+) {
+  Surface(
+    color = color.copy(alpha = 0.11f),
+    shape = CircleShape,
+    modifier = Modifier.border(0.8.dp, color.copy(alpha = 0.28f), CircleShape),
+  ) {
+    Text(
+      text = text,
+      fontFamily = JetBrainsMonoFontFamily,
+      fontSize = 9.5.sp,
+      fontWeight = FontWeight.Bold,
+      color = color,
+      maxLines = 1,
+      modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+    )
   }
 }
 

@@ -148,3 +148,32 @@ data class ExposedRiskSummary(
   val allProtectedInProfit: Boolean,
 )
 
+data class PositionPricePoint(
+  val timestampMillis: Long,
+  val price: Double,
+)
+
+data class CandlePoint(
+  val timestampMillis: Long,
+  val open: Double,
+  val high: Double,
+  val low: Double,
+  val close: Double,
+  val volume: Double = 0.0,
+) {
+  val isBullish: Boolean
+    get() = close >= open
+}
+
+enum class ChartTimeframe(
+  val label: String,
+  val bitgetGranularity: String,
+  val bitunixInterval: String,
+  val intervalMillis: Long,
+) {
+  M1(label = "1m", bitgetGranularity = "1m", bitunixInterval = "1m", intervalMillis = 60_000L),
+  M5(label = "5m", bitgetGranularity = "5m", bitunixInterval = "5m", intervalMillis = 300_000L),
+  M15(label = "15m", bitgetGranularity = "15m", bitunixInterval = "15m", intervalMillis = 900_000L),
+  H1(label = "1H", bitgetGranularity = "1H", bitunixInterval = "1h", intervalMillis = 3_600_000L),
+}
+

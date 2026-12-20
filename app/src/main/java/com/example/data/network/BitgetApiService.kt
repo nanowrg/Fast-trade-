@@ -31,6 +31,14 @@ interface BitgetApiService {
     @Query("symbol") symbol: String,
   ): Response<BitgetApiResponse<List<TickerDto>>>
 
+  @GET("/api/v2/mix/market/candles")
+  suspend fun getCandles(
+    @Query("symbol") symbol: String,
+    @Query("productType") productType: String = PRODUCT_TYPE_USDT_FUTURES,
+    @Query("granularity") granularity: String,
+    @Query("limit") limit: Int = 60,
+  ): Response<BitgetApiResponse<List<List<String>>>>
+
   @GET("/api/v2/mix/account/account")
   suspend fun getSingleAccount(
     @Query("symbol") symbol: String,

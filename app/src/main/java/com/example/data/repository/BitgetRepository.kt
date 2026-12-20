@@ -10,6 +10,8 @@ import com.example.data.network.BitgetSigner
 import com.example.data.network.PlaceOrderRequest
 import com.example.data.network.SetLeverageRequest
 import com.example.data.network.SetMarginModeRequest
+import com.example.domain.model.CandlePoint
+import com.example.domain.model.ChartTimeframe
 import com.example.domain.model.ClosedTradeDelta
 import com.example.domain.model.ContractSpec
 import com.example.domain.model.ExchangeId
@@ -139,6 +141,42 @@ class BitgetRepository(
       bestBid = bestBid,
       bestAsk = bestAsk,
     )
+  }
+
+  override suspend fun fetchKlines(
+    symbol: String,
+    timeframe: ChartTimeframe,
+    limit: Int,
+  ): Result<List<CandlePoint>> = runCatching {
+    val response =
+      api.getCandles(
+        symbol = symbol,
+        productType = BitgetApiService.PRODUCT_TYPE_USDT_FUTURES,
+        granularity = timeframe.bitgetGranularity,
+        limit = limit.coerceIn(10, 200),
+      )
+    val rows = unwrapResponseNullable(response, "candles").orEmpty()
+    rows
+      .mapNotNull { row ->
+        if (row.size < 5) return@mapNotNull null
+        val ts = row[0].toLongOrNull()?.takeIf { it > 0L } ?: return@mapNotNull null
+        val open = row[1].toDoubleOrNull()?.takeIf { it > 0.0 && it.isFinite() } ?: return@mapNotNull null
+        val highRaw = row[2].toDoubleOrNull()?.takeIf { it > 0.0 && it.isFinite() } ?: return@mapNotNull null
+        val lowRaw = row[3].toDoubleOrNull()?.takeIf { it > 0.0 && it.isFinite() } ?: return@mapNotNull null
+        val close = row[4].toDoubleOrNull()?.takeIf { it > 0.0 && it.isFinite() } ?: return@mapNotNull null
+        val vol = row.getOrNull(5)?.toDoubleOrNull()?.takeIf { it >= 0.0 && it.isFinite() } ?: 0.0
+        CandlePoint(
+          timestampMillis = ts,
+          open = open,
+          high = maxOf(open, highRaw, lowRaw, close),
+          low = minOf(open, highRaw, lowRaw, close),
+          close = close,
+          volume = vol,
+        )
+      }
+      .associateBy { it.timestampMillis }
+      .values
+      .sortedBy { it.timestampMillis }
   }
 
   override suspend fun fetchOpenPositions(

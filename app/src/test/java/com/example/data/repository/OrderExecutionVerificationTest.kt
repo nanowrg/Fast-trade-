@@ -21,6 +21,7 @@ import com.example.data.network.BitunixChangeLeverageRequest
 import com.example.data.network.BitunixChangeMarginModeRequest
 import com.example.data.network.BitunixFlashCloseRequest
 import com.example.data.network.BitunixHistoryPositionListDto
+import com.example.data.network.BitunixKlineDto
 import com.example.data.network.BitunixOrderDetailDto
 import com.example.data.network.BitunixPendingOrderDto
 import com.example.data.network.BitunixPendingOrdersDataDto
@@ -441,6 +442,13 @@ class OrderExecutionVerificationTest {
       symbol: String,
     ): Response<BitgetApiResponse<List<TickerDto>>> = throw UnsupportedOperationException()
 
+    override suspend fun getCandles(
+      symbol: String,
+      productType: String,
+      granularity: String,
+      limit: Int,
+    ): Response<BitgetApiResponse<List<List<String>>>> = throw UnsupportedOperationException()
+
     override suspend fun getSingleAccount(
       symbol: String,
       productType: String,
@@ -541,6 +549,12 @@ class OrderExecutionVerificationTest {
     override suspend fun getTickers(
       symbols: String
     ): Response<BitunixApiResponse<List<BitunixTickerDto>>> = throw UnsupportedOperationException()
+
+    override suspend fun getKlines(
+      symbol: String,
+      interval: String,
+      limit: Int,
+    ): Response<BitunixApiResponse<List<BitunixKlineDto>>> = throw UnsupportedOperationException()
 
     override suspend fun getPendingPositions(
       symbol: String?
