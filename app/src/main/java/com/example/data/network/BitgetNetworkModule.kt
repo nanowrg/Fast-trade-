@@ -66,11 +66,12 @@ object BitgetNetworkModule {
       }
     OkHttpClient.Builder()
       .dispatcher(dispatcher)
-      .connectionPool(ConnectionPool(6, 45, TimeUnit.SECONDS))
+      .connectionPool(ConnectionPool(8, 90, TimeUnit.SECONDS))
+      .retryOnConnectionFailure(true)
       .addInterceptor(authInterceptor)
-      .connectTimeout(10, TimeUnit.SECONDS)
-      .readTimeout(15, TimeUnit.SECONDS)
-      .writeTimeout(15, TimeUnit.SECONDS)
+      .connectTimeout(8, TimeUnit.SECONDS)
+      .readTimeout(10, TimeUnit.SECONDS)
+      .writeTimeout(10, TimeUnit.SECONDS)
       .build()
   }
 

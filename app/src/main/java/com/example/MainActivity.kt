@@ -96,7 +96,6 @@ class MainActivity : ComponentActivity() {
               onPassphraseChanged = viewModel::onPassphraseChanged,
               onSaveCredentials = viewModel::onSaveCredentialsClicked,
               onClearCredentials = viewModel::onClearCredentialsClicked,
-              onRevealActiveBitgetCredentials = viewModel::onRevealActiveBitgetCredentials,
               onBitunixApiKeyChanged = viewModel::onBitunixApiKeyChanged,
               onBitunixSecretKeyChanged = viewModel::onBitunixSecretKeyChanged,
               onSaveBitunixCredentials = viewModel::onSaveBitunixCredentialsClicked,

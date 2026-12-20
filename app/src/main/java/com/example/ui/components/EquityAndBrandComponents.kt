@@ -324,9 +324,12 @@ fun AccountEquityCurveCard(
             if (activePoint != null) {
               val fmtPattern =
                 if (selectedRange == EquityRange.WEEK_7D) "dd/MM HH:mm" else "HH:mm:ss"
-              val timeStr = remember(activePoint.timestampMillis, fmtPattern) {
-                SimpleDateFormat(fmtPattern, Locale.US).format(Date(activePoint.timestampMillis))
-              }
+              val dateFormatter =
+                remember(fmtPattern) { SimpleDateFormat(fmtPattern, Locale.US) }
+              val timeStr =
+                remember(activePoint.timestampMillis, dateFormatter) {
+                  dateFormatter.format(Date(activePoint.timestampMillis))
+                }
               val sign = if (displayedDelta >= 0.0) "+" else "-"
               val suffixLabel = activePoint.label?.let { " · $it" } ?: ""
               Text(
@@ -418,6 +421,15 @@ fun AccountEquityCurveCard(
 
             val outlineColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
             val surfaceBg = MaterialTheme.colorScheme.surface
+            val baselineDashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(8f, 8f)) }
+            val fillBrush =
+              remember(trendColor, chartSize.height) {
+                Brush.verticalGradient(
+                  colors = listOf(trendColor.copy(alpha = 0.28f), trendColor.copy(alpha = 0.01f)),
+                  startY = 0f,
+                  endY = chartSize.height.toFloat().coerceAtLeast(1f),
+                )
+              }
 
             Canvas(
               modifier =
@@ -467,18 +479,13 @@ fun AccountEquityCurveCard(
                 start = Offset(0f, startY),
                 end = Offset(size.width, startY),
                 strokeWidth = 1.dp.toPx(),
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f)),
+                pathEffect = baselineDashEffect,
               )
 
               // Soft gradient fill under curve
               drawPath(
                 path = geo.fillPath,
-                brush =
-                  Brush.verticalGradient(
-                    colors = listOf(trendColor.copy(alpha = 0.28f), trendColor.copy(alpha = 0.01f)),
-                    startY = 0f,
-                    endY = size.height,
-                  ),
+                brush = fillBrush,
               )
 
               // Crisp smooth curve stroke

@@ -38,12 +38,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Apps
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.widget.Toast
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -77,7 +72,6 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -114,7 +108,6 @@ fun SettingsScreen(
   onPassphraseChanged: (String) -> Unit,
   onSaveCredentials: () -> Unit,
   onClearCredentials: () -> Unit,
-  onRevealActiveBitgetCredentials: () -> Unit = {},
   onBitunixApiKeyChanged: (String) -> Unit,
   onBitunixSecretKeyChanged: (String) -> Unit,
   onSaveBitunixCredentials: () -> Unit,
@@ -130,14 +123,6 @@ fun SettingsScreen(
   BackHandler(onBack = onBack)
 
   val tradingColors = LocalTradingColors.current
-  val context = LocalContext.current
-  val copyToClipboard: (String, String) -> Unit = { label, value ->
-    if (value.isNotBlank()) {
-      val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-      cm?.setPrimaryClip(ClipData.newPlainText(label, value))
-      Toast.makeText(context, "$label copiada", Toast.LENGTH_SHORT).show()
-    }
-  }
   val haptics = LocalHapticFeedback.current
   val focusManager = LocalFocusManager.current
   var showBitgetSecret by remember { mutableStateOf(false) }
@@ -308,46 +293,10 @@ fun SettingsScreen(
                   CredentialCardHeader(
                     title = stringResource(R.string.settings_credentials_title),
                     isActive = uiState.hasBitgetCredentials,
+                    hasError =
+                      uiState.selectedExchange == ExchangeId.BITGET &&
+                        uiState.accountSyncError != null,
                   )
-
-                  if (uiState.isBitgetFromBuildConfig && uiState.apiKeyInput.isBlank()) {
-                    Surface(
-                      color = tradingColors.consoleInfo.copy(alpha = 0.12f),
-                      shape = RoundedCornerShape(14.dp),
-                      modifier =
-                        Modifier.fillMaxWidth()
-                          .border(
-                            1.dp,
-                            tradingColors.consoleInfo.copy(alpha = 0.35f),
-                            RoundedCornerShape(14.dp),
-                          ),
-                    ) {
-                      Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                      ) {
-                        Text(
-                          text =
-                            "Las claves activas vienen de los Secrets de compilación (no de DataStore).",
-                          style = MaterialTheme.typography.bodySmall,
-                          color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        OutlinedButton(
-                          onClick = onRevealActiveBitgetCredentials,
-                          shape = CircleShape,
-                          modifier = Modifier.heightIn(min = 48.dp).testTag("settings_reveal_bitget_button"),
-                        ) {
-                          Icon(
-                            imageVector = Icons.Rounded.Key,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                          )
-                          Spacer(modifier = Modifier.width(6.dp))
-                          Text("Cargar para ver/copiar")
-                        }
-                      }
-                    }
-                  }
 
                   OutlinedTextField(
                     value = uiState.apiKeyInput,
@@ -357,19 +306,6 @@ fun SettingsScreen(
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                     keyboardActions =
                       KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Down) }),
-                    trailingIcon = {
-                      if (uiState.apiKeyInput.isNotBlank()) {
-                        IconButton(
-                          onClick = { copyToClipboard("API Key", uiState.apiKeyInput) },
-                          modifier = Modifier.testTag("settings_copy_api_key_button"),
-                        ) {
-                          Icon(
-                            imageVector = Icons.Rounded.ContentCopy,
-                            contentDescription = "Copiar API Key",
-                          )
-                        }
-                      }
-                    },
                     textStyle = TextStyle(fontFamily = JetBrainsMonoFontFamily, fontSize = 13.sp),
                     shape = RoundedCornerShape(18.dp),
                     modifier = Modifier.fillMaxWidth().testTag("settings_api_key_input"),
@@ -387,27 +323,14 @@ fun SettingsScreen(
                       if (showBitgetSecret) VisualTransformation.None
                       else PasswordVisualTransformation(),
                     trailingIcon = {
-                      Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (uiState.secretKeyInput.isNotBlank()) {
-                          IconButton(
-                            onClick = { copyToClipboard("Secret Key", uiState.secretKeyInput) },
-                            modifier = Modifier.testTag("settings_copy_secret_button"),
-                          ) {
-                            Icon(
-                              imageVector = Icons.Rounded.ContentCopy,
-                              contentDescription = "Copiar Secret Key",
-                            )
-                          }
-                        }
-                        IconButton(onClick = { showBitgetSecret = !showBitgetSecret }) {
-                          Icon(
-                            imageVector =
-                              if (showBitgetSecret) Icons.Rounded.VisibilityOff
-                              else Icons.Rounded.Visibility,
-                            contentDescription =
-                              if (showBitgetSecret) "Ocultar secret" else "Mostrar secret",
-                          )
-                        }
+                      IconButton(onClick = { showBitgetSecret = !showBitgetSecret }) {
+                        Icon(
+                          imageVector =
+                            if (showBitgetSecret) Icons.Rounded.VisibilityOff
+                            else Icons.Rounded.Visibility,
+                          contentDescription =
+                            if (showBitgetSecret) "Ocultar secret" else "Mostrar secret",
+                        )
                       }
                     },
                     textStyle = TextStyle(fontFamily = JetBrainsMonoFontFamily, fontSize = 13.sp),
@@ -426,27 +349,14 @@ fun SettingsScreen(
                       if (showBitgetPassphrase) VisualTransformation.None
                       else PasswordVisualTransformation(),
                     trailingIcon = {
-                      Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (uiState.passphraseInput.isNotBlank()) {
-                          IconButton(
-                            onClick = { copyToClipboard("Passphrase", uiState.passphraseInput) },
-                            modifier = Modifier.testTag("settings_copy_passphrase_button"),
-                          ) {
-                            Icon(
-                              imageVector = Icons.Rounded.ContentCopy,
-                              contentDescription = "Copiar Passphrase",
-                            )
-                          }
-                        }
-                        IconButton(onClick = { showBitgetPassphrase = !showBitgetPassphrase }) {
-                          Icon(
-                            imageVector =
-                              if (showBitgetPassphrase) Icons.Rounded.VisibilityOff
-                              else Icons.Rounded.Visibility,
-                            contentDescription =
-                              if (showBitgetPassphrase) "Ocultar passphrase" else "Mostrar passphrase",
-                          )
-                        }
+                      IconButton(onClick = { showBitgetPassphrase = !showBitgetPassphrase }) {
+                        Icon(
+                          imageVector =
+                            if (showBitgetPassphrase) Icons.Rounded.VisibilityOff
+                            else Icons.Rounded.Visibility,
+                          contentDescription =
+                            if (showBitgetPassphrase) "Ocultar passphrase" else "Mostrar passphrase",
+                        )
                       }
                     },
                     textStyle = TextStyle(fontFamily = JetBrainsMonoFontFamily, fontSize = 13.sp),
@@ -497,6 +407,9 @@ fun SettingsScreen(
                   CredentialCardHeader(
                     title = stringResource(R.string.settings_bitunix_credentials_title),
                     isActive = uiState.hasBitunixCredentials,
+                    hasError =
+                      uiState.selectedExchange == ExchangeId.BITUNIX &&
+                        uiState.accountSyncError != null,
                   )
 
                   OutlinedTextField(
@@ -923,9 +836,24 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun CredentialCardHeader(title: String, isActive: Boolean) {
+private fun CredentialCardHeader(
+  title: String,
+  isActive: Boolean,
+  hasError: Boolean = false,
+) {
   val tradingColors = LocalTradingColors.current
-  val statusColor = if (isActive) tradingColors.longAccent else tradingColors.consoleWarn
+  val statusColor =
+    when {
+      hasError -> tradingColors.shortAccent
+      isActive -> tradingColors.longAccent
+      else -> tradingColors.consoleWarn
+    }
+  val statusLabel =
+    when {
+      hasError -> "Error"
+      isActive -> "Activas"
+      else -> "Sin configurar"
+    }
   Row(
     modifier = Modifier.fillMaxWidth(),
     verticalAlignment = Alignment.CenterVertically,
@@ -958,7 +886,7 @@ private fun CredentialCardHeader(title: String, isActive: Boolean) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
       ) {
-        if (isActive) {
+        if (isActive && !hasError) {
           Icon(
             imageVector = Icons.Rounded.CheckCircle,
             contentDescription = null,
@@ -967,7 +895,7 @@ private fun CredentialCardHeader(title: String, isActive: Boolean) {
           )
         }
         Text(
-          text = if (isActive) "Activas" else "Sin configurar",
+          text = statusLabel,
           fontFamily = JetBrainsMonoFontFamily,
           fontSize = 10.sp,
           fontWeight = FontWeight.Bold,

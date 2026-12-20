@@ -47,11 +47,6 @@ object BitgetSigner {
       passphrase != PLACEHOLDER_PASSPHRASE
   }
 
-  fun isUsingBuildConfigFallback(): Boolean {
-    return (manualApiKey.isBlank() || manualSecretKey.isBlank() || manualPassphrase.isBlank()) &&
-      hasValidCredentials()
-  }
-
   /**
    * Computes Bitget V2 HMAC-SHA256 signature:
    * message = timestamp + METHOD + requestPathWithQuery + body

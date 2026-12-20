@@ -455,12 +455,16 @@ fun PositionLevelChart(
     }
 
     // Main chart container
+    val chartBgBrush =
+      remember(chartBgTop, chartBgBottom) {
+        Brush.verticalGradient(listOf(chartBgTop, chartBgBottom))
+      }
     Box(
       modifier =
         Modifier.fillMaxWidth()
           .height(chartHeight)
           .clip(RoundedCornerShape(14.dp))
-          .background(Brush.verticalGradient(listOf(chartBgTop, chartBgBottom)))
+          .background(chartBgBrush)
           .border(1.dp, borderColor, RoundedCornerShape(14.dp)),
     ) {
       Row(modifier = Modifier.fillMaxSize()) {
@@ -549,6 +553,28 @@ fun PositionLevelChart(
             val dashLevelEffect = remember { PathEffect.dashPathEffect(floatArrayOf(8f, 6f)) }
             val dashGridEffect = remember { PathEffect.dashPathEffect(floatArrayOf(3f, 6f)) }
             val fineDash = remember { PathEffect.dashPathEffect(floatArrayOf(5f, 4f)) }
+            val strokePath = remember { Path() }
+            val fillPath = remember { Path() }
+            val diamondPath = remember { Path() }
+            val fallbackPts = remember { ArrayList<Offset>() }
+            val maxVol =
+              remember(visibleCandles) {
+                visibleCandles.maxOfOrNull { it.volume }?.takeIf { it > 0.0 } ?: 0.0
+              }
+            val profitBandColors =
+              remember(position.direction, tradingColors.longAccent) {
+                if (position.direction == TradeDirection.LONG) {
+                  listOf(
+                    tradingColors.longAccent.copy(alpha = 0.14f),
+                    tradingColors.longAccent.copy(alpha = 0.03f),
+                  )
+                } else {
+                  listOf(
+                    tradingColors.longAccent.copy(alpha = 0.03f),
+                    tradingColors.longAccent.copy(alpha = 0.14f),
+                  )
+                }
+              }
 
             Canvas(modifier = Modifier.fillMaxSize()) {
               val w = size.width
@@ -611,22 +637,10 @@ fun PositionLevelChart(
               val pTop = minOf(profitAnchorY, profitEdgeY)
               val pHeight = abs(profitEdgeY - profitAnchorY)
               if (pHeight > 1f && boxWidth > 1f) {
-                val colors =
-                  if (position.direction == TradeDirection.LONG) {
-                    listOf(
-                      tradingColors.longAccent.copy(alpha = 0.14f),
-                      tradingColors.longAccent.copy(alpha = 0.03f),
-                    )
-                  } else {
-                    listOf(
-                      tradingColors.longAccent.copy(alpha = 0.03f),
-                      tradingColors.longAccent.copy(alpha = 0.14f),
-                    )
-                  }
                 drawRect(
                   brush =
                     Brush.verticalGradient(
-                      colors = colors,
+                      colors = profitBandColors,
                       startY = pTop,
                       endY = pTop + pHeight,
                     ),
@@ -666,7 +680,6 @@ fun PositionLevelChart(
 
               // 3. Real OHLC candlesticks + subtle bottom volume histogram
               if (count > 0) {
-                val maxVol = visibleCandles.maxOfOrNull { it.volume }?.takeIf { it > 0.0 } ?: 0.0
                 val volMaxHeight = h * 0.16f
                 val bodyWidth = (stepX * 0.66f).coerceIn(2.dp.toPx(), 9.dp.toPx())
                 val wickWidth = 1.dp.toPx().coerceAtMost(bodyWidth * 0.45f)
@@ -717,29 +730,27 @@ fun PositionLevelChart(
               } else {
                 // Smooth live fallback trajectory while candles load or offline
                 val pCount = fallbackPrices.size
-                val pts =
-                  ArrayList<Offset>(pCount).apply {
-                    for (i in 0 until pCount) {
-                      val x =
-                        if (pCount <= 1) plotLeftMarginPx + usableW
-                        else plotLeftMarginPx + (i.toFloat() / (pCount - 1).toFloat()) * usableW
-                      add(Offset(x, yForPrice(fallbackPrices[i], h)))
-                    }
-                  }
-                if (pts.size >= 2) {
-                  val strokePath = Path()
-                  val fillPath = Path()
-                  strokePath.moveTo(pts[0].x, pts[0].y)
-                  fillPath.moveTo(pts[0].x, entryY)
-                  fillPath.lineTo(pts[0].x, pts[0].y)
-                  for (i in 0 until pts.lastIndex) {
-                    val p0 = pts[i]
-                    val p1 = pts[i + 1]
+                fallbackPts.clear()
+                for (i in 0 until pCount) {
+                  val x =
+                    if (pCount <= 1) plotLeftMarginPx + usableW
+                    else plotLeftMarginPx + (i.toFloat() / (pCount - 1).toFloat()) * usableW
+                  fallbackPts.add(Offset(x, yForPrice(fallbackPrices[i], h)))
+                }
+                if (fallbackPts.size >= 2) {
+                  strokePath.reset()
+                  fillPath.reset()
+                  strokePath.moveTo(fallbackPts[0].x, fallbackPts[0].y)
+                  fillPath.moveTo(fallbackPts[0].x, entryY)
+                  fillPath.lineTo(fallbackPts[0].x, fallbackPts[0].y)
+                  for (i in 0 until fallbackPts.lastIndex) {
+                    val p0 = fallbackPts[i]
+                    val p1 = fallbackPts[i + 1]
                     val cx = (p0.x + p1.x) / 2f
                     strokePath.cubicTo(cx, p0.y, cx, p1.y, p1.x, p1.y)
                     fillPath.cubicTo(cx, p0.y, cx, p1.y, p1.x, p1.y)
                   }
-                  val lastPt = pts.last()
+                  val lastPt = fallbackPts.last()
                   fillPath.lineTo(lastPt.x, entryY)
                   fillPath.close()
                   drawPath(path = fillPath, color = activeLineColor.copy(alpha = 0.14f))
@@ -767,17 +778,15 @@ fun PositionLevelChart(
               if (count > 0) {
                 val ex = candleCenterX(entryCandleIdx)
                 val r = 4.dp.toPx()
-                val diamond =
-                  Path().apply {
-                    moveTo(ex, entryY - r)
-                    lineTo(ex + r, entryY)
-                    lineTo(ex, entryY + r)
-                    lineTo(ex - r, entryY)
-                    close()
-                  }
-                drawPath(path = diamond, color = surfaceBg)
+                diamondPath.reset()
+                diamondPath.moveTo(ex, entryY - r)
+                diamondPath.lineTo(ex + r, entryY)
+                diamondPath.lineTo(ex, entryY + r)
+                diamondPath.lineTo(ex - r, entryY)
+                diamondPath.close()
+                drawPath(path = diamondPath, color = surfaceBg)
                 drawPath(
-                  path = diamond,
+                  path = diamondPath,
                   color = if (position.direction == TradeDirection.LONG) bullColor else bearColor,
                   style = Stroke(width = 1.6.dp.toPx()),
                 )
