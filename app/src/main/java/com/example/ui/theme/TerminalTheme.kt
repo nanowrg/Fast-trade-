@@ -36,13 +36,61 @@ data class TerminalThemePreset(
 )
 
 val LocalTradingColors = staticCompositionLocalOf {
-  TerminalThemes.byId("tokyo_night").tradingColors
+  TerminalThemes.byId("obsidian_pulse").tradingColors
 }
 
 object TerminalThemes {
 
   val all: List<TerminalThemePreset> =
     listOf(
+      // 0. obsidian_pulse (default telemetry dark)
+      TerminalThemePreset(
+        id = "obsidian_pulse",
+        displayName = "Obsidian Pulse",
+        isLight = false,
+        colorScheme =
+          darkColorScheme(
+            primary = Color(0xFF66DC6A),
+            onPrimary = Color(0xFF061A08),
+            primaryContainer = Color(0xFF162C18),
+            onPrimaryContainer = Color(0xFFC9F7CA),
+            secondary = Color(0xFF4FBF56),
+            onSecondary = Color(0xFF061B08),
+            secondaryContainer = Color(0xFF191C19),
+            onSecondaryContainer = Color(0xFFE7EAE7),
+            tertiary = Color(0xFF8BE88E),
+            onTertiary = Color(0xFF062109),
+            background = Color(0xFF060706),
+            onBackground = Color(0xFFF5F6F5),
+            surface = Color(0xFF0C0E0C),
+            onSurface = Color(0xFFF3F5F3),
+            surfaceVariant = Color(0xFF161916),
+            onSurfaceVariant = Color(0xFF838983),
+            surfaceContainer = Color(0xFF131513),
+            surfaceContainerHigh = Color(0xFF1D201D),
+            outline = Color(0xFF2B2F2B),
+            error = Color(0xFFDF5753),
+            onError = Color(0xFFFFFFFF),
+          ),
+        tradingColors =
+          TradingSemanticColors(
+            longAccent = Color(0xFF62D867),
+            onLongAccent = Color(0xFF051A07),
+            shortAccent = Color(0xFFDF5753),
+            onShortAccent = Color(0xFFFFFFFF),
+            executeRed = Color(0xFFD64541),
+            onExecuteRed = Color(0xFFFFFFFF),
+            consoleBackground = Color(0xFF090B09),
+            consoleText = Color(0xFFE7EAE7),
+            consoleInfo = Color(0xFFBFC6BF),
+            consoleWarn = Color(0xFFE2AE5D),
+            consoleSuccess = Color(0xFF62D867),
+            consoleError = Color(0xFFDF5753),
+            goldFavorite = Color(0xFFE5B95C),
+            cardElevated = Color(0xFF131513),
+          ),
+        previewSwatches = listOf(Color(0xFF060706), Color(0xFF62D867), Color(0xFFDF5753)),
+      ),
       // 1. nord (light)
       TerminalThemePreset(
         id = "nord",
@@ -910,5 +958,5 @@ object TerminalThemes {
     )
 
   fun byId(id: String): TerminalThemePreset =
-    all.firstOrNull { it.id == id } ?: all.first { it.id == "tokyo_night" }
+    all.firstOrNull { it.id == id } ?: all.first { it.id == "obsidian_pulse" }
 }

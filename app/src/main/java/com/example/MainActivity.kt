@@ -114,6 +114,8 @@ class MainActivity : ComponentActivity() {
               onRiskPresetInputChanged = viewModel::onRiskPresetInputChanged,
               onSaveRiskPresets = viewModel::onSaveRiskPresetsClicked,
               onResetRiskPresets = viewModel::onResetRiskPresetsClicked,
+              onSafetyBufferOffsetChanged = viewModel::onSafetyBufferOffsetChanged,
+              onResetSafetyBufferOffset = viewModel::onResetSafetyBufferOffset,
               onSelectIconStyle = viewModel::onSelectIconStyle,
               onSelectTheme = viewModel::onSelectTheme,
             )

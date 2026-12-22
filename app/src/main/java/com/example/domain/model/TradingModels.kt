@@ -84,6 +84,7 @@ data class OrderCalculationRequest(
   val stopLossPrice: Double,
   val contract: ContractSpec,
   val riskTiers: List<RiskTier>,
+  val safetyBuffer: Double = 0.005,
 )
 
 data class OrderCalculationResult(

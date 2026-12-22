@@ -18,7 +18,19 @@ import kotlin.math.min
  */
 object QuickTradeCalculator {
 
-  private const val SAFETY_BUFFER = 0.005
+  const val DEFAULT_SAFETY_BUFFER = 0.005
+  const val MIN_SAFETY_BUFFER_OFFSET_PCT = -0.50
+  const val MAX_SAFETY_BUFFER_OFFSET_PCT = 2.00
+
+  fun effectiveSafetyBuffer(offsetPct: Double): Double {
+    val clampedOffset =
+      if (offsetPct.isFinite()) {
+        offsetPct.coerceIn(MIN_SAFETY_BUFFER_OFFSET_PCT, MAX_SAFETY_BUFFER_OFFSET_PCT)
+      } else {
+        0.0
+      }
+    return (DEFAULT_SAFETY_BUFFER + clampedOffset / 100.0).coerceIn(0.0, 0.05)
+  }
 
   fun calculate(request: OrderCalculationRequest): CalculationOutcome {
     val balance = request.balance
@@ -61,7 +73,10 @@ object QuickTradeCalculator {
 
     // Step 2: Dynamic Leverage
     // leverage_raw = 1 / (sl_frac + mmr_tier1 + taker_fee + safety_buffer)
-    val denominator = slFrac + mmrTier1 + takerFee + SAFETY_BUFFER
+    val effectiveBuffer =
+      if (request.safetyBuffer.isFinite()) request.safetyBuffer.coerceIn(0.0, 0.25)
+      else DEFAULT_SAFETY_BUFFER
+    val denominator = slFrac + mmrTier1 + takerFee + effectiveBuffer
     if (denominator <= 0.0) {
       return CalculationOutcome.Rejected("Denominador de apalancamiento inválido.")
     }

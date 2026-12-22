@@ -288,5 +288,95 @@ class QuickTradeCalculatorTest {
       )
     )
   }
-}
 
+  @Test
+  fun `effectiveSafetyBuffer applies offsets and clamps safely`() {
+    assertEquals(0.005, QuickTradeCalculator.effectiveSafetyBuffer(0.0), 1e-9)
+    assertEquals(0.0015, QuickTradeCalculator.effectiveSafetyBuffer(-0.35), 1e-9)
+    assertEquals(0.010, QuickTradeCalculator.effectiveSafetyBuffer(0.50), 1e-9)
+    assertEquals(0.0, QuickTradeCalculator.effectiveSafetyBuffer(-5.0), 1e-9)
+    assertEquals(0.025, QuickTradeCalculator.effectiveSafetyBuffer(10.0), 1e-9)
+    assertEquals(0.005, QuickTradeCalculator.effectiveSafetyBuffer(Double.NaN), 1e-9)
+  }
+
+  @Test
+  fun `tighter safetyBuffer increases leverage and moves liquidation closer to stop loss`() {
+    val balance = 1000.0
+    val riskPct = 1.0
+    val entry = 90_000.0
+    val longSl = 88_200.0 // 2% SL
+    val shortSl = 91_800.0 // 2% SL
+
+    val longBase =
+      QuickTradeCalculator.calculate(
+        OrderCalculationRequest(
+          balance = balance,
+          riskPct = riskPct,
+          entryPrice = entry,
+          stopLossPrice = longSl,
+          contract = btcContract,
+          riskTiers = btcTiers,
+          safetyBuffer = QuickTradeCalculator.effectiveSafetyBuffer(0.0),
+        )
+      ) as CalculationOutcome.Valid
+    val longTight =
+      QuickTradeCalculator.calculate(
+        OrderCalculationRequest(
+          balance = balance,
+          riskPct = riskPct,
+          entryPrice = entry,
+          stopLossPrice = longSl,
+          contract = btcContract,
+          riskTiers = btcTiers,
+          safetyBuffer = QuickTradeCalculator.effectiveSafetyBuffer(-0.35),
+        )
+      ) as CalculationOutcome.Valid
+    val longWide =
+      QuickTradeCalculator.calculate(
+        OrderCalculationRequest(
+          balance = balance,
+          riskPct = riskPct,
+          entryPrice = entry,
+          stopLossPrice = longSl,
+          contract = btcContract,
+          riskTiers = btcTiers,
+          safetyBuffer = QuickTradeCalculator.effectiveSafetyBuffer(0.50),
+        )
+      ) as CalculationOutcome.Valid
+
+    assertTrue(longTight.result.leverage > longBase.result.leverage)
+    assertTrue(longWide.result.leverage < longBase.result.leverage)
+    assertTrue(longTight.result.liquidationPrice > longBase.result.liquidationPrice)
+    assertTrue(longWide.result.liquidationPrice < longBase.result.liquidationPrice)
+    assertTrue(longTight.result.liquidationPrice < longSl)
+
+    val shortBase =
+      QuickTradeCalculator.calculate(
+        OrderCalculationRequest(
+          balance = balance,
+          riskPct = riskPct,
+          entryPrice = entry,
+          stopLossPrice = shortSl,
+          contract = btcContract,
+          riskTiers = btcTiers,
+          safetyBuffer = QuickTradeCalculator.effectiveSafetyBuffer(0.0),
+        )
+      ) as CalculationOutcome.Valid
+    val shortTight =
+      QuickTradeCalculator.calculate(
+        OrderCalculationRequest(
+          balance = balance,
+          riskPct = riskPct,
+          entryPrice = entry,
+          stopLossPrice = shortSl,
+          contract = btcContract,
+          riskTiers = btcTiers,
+          safetyBuffer = QuickTradeCalculator.effectiveSafetyBuffer(-0.35),
+        )
+      ) as CalculationOutcome.Valid
+
+    assertTrue(shortTight.result.leverage > shortBase.result.leverage)
+    assertTrue(shortTight.result.liquidationPrice < shortBase.result.liquidationPrice)
+    assertTrue(shortTight.result.liquidationPrice > shortSl)
+  }
+}

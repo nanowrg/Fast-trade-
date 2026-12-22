@@ -165,6 +165,10 @@ fun AccountEquityCurveCard(
   selectedRange: EquityRange,
   expanded: Boolean,
   backgroundSyncActive: Boolean = false,
+  availableUsdt: Double? = null,
+  unrealizedPnlUsdt: Double = 0.0,
+  exposedRiskUsdt: Double? = null,
+  exchangeLabel: String? = null,
   onToggleExpand: () -> Unit,
   onSelectRange: (EquityRange) -> Unit,
   modifier: Modifier = Modifier,
@@ -207,101 +211,221 @@ fun AccountEquityCurveCard(
       (displayedDelta / startEquity) * 100.0
     else 0.0
 
+  // Compute progress fraction for the signature calibrated ruler track
+  val rulerProgress =
+    remember(points, displayedValue) {
+      if (points.size >= 2 && displayedValue != null) {
+        val minP = points.minOf { it.balanceUsdt }
+        val maxP = points.maxOf { it.balanceUsdt }
+        val span = (maxP - minP).takeIf { it > 1e-6 }
+        if (span != null) ((displayedValue - minP) / span).toFloat().coerceIn(0.08f, 0.94f)
+        else 0.50f
+      } else {
+        0.50f
+      }
+    }
+
+  val cardShape = RoundedCornerShape(30.dp)
   Surface(
     color = tradingColors.cardElevated,
-    shape = RoundedCornerShape(22.dp),
-    tonalElevation = 1.dp,
+    shape = cardShape,
     modifier =
       modifier
         .fillMaxWidth()
         .border(
           width = 1.dp,
           color =
-            if (expanded) trendColor.copy(alpha = 0.35f)
-            else MaterialTheme.colorScheme.outline.copy(alpha = 0.22f),
-          shape = RoundedCornerShape(22.dp),
+            if (expanded) trendColor.copy(alpha = 0.36f)
+            else MaterialTheme.colorScheme.outline.copy(alpha = 0.28f),
+          shape = cardShape,
         )
         .testTag("equity_curve_card"),
   ) {
     Column(modifier = Modifier.fillMaxWidth()) {
-      // Compact collapsible top bar (minimum 48dp touch height)
-      Row(
+      // Hero telemetry header (tappable anywhere, minimum 48dp touch height)
+      Column(
         modifier =
           Modifier.fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(22.dp))
+            .clip(cardShape)
             .clickable {
               haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
               onToggleExpand()
             }
-            .padding(horizontal = 14.dp, vertical = 8.dp)
+            .padding(horizontal = 18.dp, vertical = 14.dp)
             .testTag("equity_curve_toggle"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
       ) {
         Row(
+          modifier = Modifier.fillMaxWidth(),
           verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-          modifier = Modifier.weight(1f),
+          horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-          Icon(
-            imageVector = Icons.AutoMirrored.Rounded.ShowChart,
-            contentDescription = null,
-            tint = trendColor,
-            modifier = Modifier.size(16.dp),
-          )
-          Text(
-            text = "Balance total",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
-          OdometerText(
-            text =
-              displayedValue?.let { "$${QuickTradeCalculator.formatUsdt(it)}" } ?: "---",
-            style =
-              TextStyle(
-                fontFamily = JetBrainsMonoFontFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 13.sp,
-              ),
-            color = MaterialTheme.colorScheme.onSurface,
-          )
-          if (points.size >= 2) {
-            val sign = if (displayedDelta >= 0.0) "+" else "-"
-            Surface(
-              color = trendColor.copy(alpha = 0.14f),
-              shape = CircleShape,
-            ) {
-              Text(
-                text =
-                  "$sign${String.format(Locale.US, "%.2f", abs(displayedDeltaPct))}%",
-                fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                color = trendColor,
-                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+          Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+              text = "Balance total",
+              style = MaterialTheme.typography.titleMedium,
+              fontWeight = FontWeight.Medium,
+              color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+              text =
+                buildString {
+                  append(exchangeLabel ?: "Equity en vivo")
+                  append(" · ${selectedRange.label}")
+                  if (backgroundSyncActive) append(" · 24/7")
+                },
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+
+          Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = CircleShape,
+            modifier =
+              Modifier.size(40.dp)
+                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.28f), CircleShape),
+          ) {
+            Box(contentAlignment = Alignment.Center) {
+              Icon(
+                imageVector =
+                  if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                contentDescription = if (expanded) "Contraer gráfica" else "Ver gráfica de balance",
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(18.dp),
               )
             }
           }
         }
 
+        // Giant ultra-clean hero balance + delta on right
         Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.Bottom,
+          horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-          if (!expanded && points.size >= 2) {
+          Row(
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+          ) {
+            OdometerText(
+              text =
+                displayedValue?.let { QuickTradeCalculator.formatUsdt(it) } ?: "---",
+              style =
+                TextStyle(
+                  fontFamily = com.example.ui.theme.PlusJakartaSansFontFamily,
+                  fontWeight = FontWeight.Normal,
+                  fontSize = 36.sp,
+                  letterSpacing = (-1.2).sp,
+                ),
+              color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+              text = "USDT",
+              fontFamily = JetBrainsMonoFontFamily,
+              fontSize = 12.sp,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              modifier = Modifier.padding(bottom = 7.dp),
+            )
+          }
+
+          if (points.size >= 2) {
+            val sign = if (displayedDelta >= 0.0) "+" else "-"
+            Text(
+              text = "$sign${String.format(Locale.US, "%.2f", abs(displayedDeltaPct))}% / ${selectedRange.label}",
+              fontFamily = JetBrainsMonoFontFamily,
+              fontSize = 11.sp,
+              fontWeight = FontWeight.SemiBold,
+              color = trendColor,
+              modifier = Modifier.padding(bottom = 7.dp),
+            )
+          } else if (!expanded) {
             MiniInlineSparkline(
               points = points,
               color = trendColor,
-              modifier = Modifier.width(44.dp).height(16.dp),
+              modifier = Modifier.width(46.dp).height(18.dp).padding(bottom = 4.dp),
             )
           }
-          Icon(
-            imageVector =
-              if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
-            contentDescription = if (expanded) "Contraer gráfica" else "Ver gráfica de balance",
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(18.dp),
+        }
+
+        // Signature calibrated horizontal ruler track with glowing emerald ring indicator
+        CalibratedRulerTrack(
+          progress = rulerProgress,
+          activeColor = trendColor,
+          rangeStart = (rulerProgress - 0.16f).coerceAtLeast(0f),
+          rangeEnd = (rulerProgress + 0.16f).coerceAtMost(1f),
+        )
+
+        // 3-column mini telemetry gauges separated by subtle vertical hairlines
+        val eqRef = (endEquity ?: availableUsdt ?: 0.0).coerceAtLeast(1e-6)
+        val availVal = availableUsdt ?: endEquity
+        val availPct =
+          if (availVal != null && eqRef > 0.001) ((availVal / eqRef) * 100.0).coerceIn(0.0, 100.0)
+          else 100.0
+        val pnlPct =
+          if (eqRef > 0.001 && abs(unrealizedPnlUsdt) > 0.001)
+            (unrealizedPnlUsdt / eqRef) * 100.0
+          else displayedDeltaPct
+        val pnlColor =
+          when {
+            pnlPct > 0.001 -> tradingColors.longAccent
+            pnlPct < -0.001 -> tradingColors.shortAccent
+            else -> MaterialTheme.colorScheme.onSurface
+          }
+        val riskVal = exposedRiskUsdt ?: 0.0
+        val riskPct = if (eqRef > 0.001) ((riskVal / eqRef) * 100.0).coerceIn(0.0, 100.0) else 0.0
+        val riskColor =
+          when {
+            riskVal <= 0.001 -> tradingColors.longAccent
+            riskPct >= 5.0 -> tradingColors.shortAccent
+            else -> MaterialTheme.colorScheme.onSurface
+          }
+
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+          horizontalArrangement = Arrangement.spacedBy(12.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          MiniMetricGauge(
+            valueText = if (availVal != null) "${String.format(Locale.US, "%.0f", availPct)}%" else "--",
+            label = "Disponible",
+            progress = (availPct / 100.0).toFloat(),
+            accentColor = tradingColors.longAccent,
+            modifier = Modifier.weight(1f),
+          )
+          Box(
+            modifier =
+              Modifier.width(1.dp)
+                .height(32.dp)
+                .padding(vertical = 2.dp)
+                .let { mod ->
+                  val dividerColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                  mod.border(0.5.dp, dividerColor)
+                }
+          )
+          MiniMetricGauge(
+            valueText = "${if (pnlPct >= 0.0) "+" else ""}${String.format(Locale.US, "%.2f", pnlPct)}%",
+            label = "PnL vivo",
+            progress = (abs(pnlPct) / 10.0).toFloat().coerceIn(0.12f, 1f),
+            accentColor = pnlColor,
+            modifier = Modifier.weight(1f),
+          )
+          Box(
+            modifier =
+              Modifier.width(1.dp)
+                .height(32.dp)
+                .padding(vertical = 2.dp)
+                .let { mod ->
+                  val dividerColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                  mod.border(0.5.dp, dividerColor)
+                }
+          )
+          MiniMetricGauge(
+            valueText = if (riskVal > 0.001) "-${String.format(Locale.US, "%.1f", riskPct)}%" else "0.0%",
+            label = "Riesgo SL",
+            progress = if (riskVal > 0.001) (riskPct / 10.0).toFloat().coerceIn(0.14f, 1f) else 0.08f,
+            accentColor = riskColor,
+            modifier = Modifier.weight(1f),
           )
         }
       }

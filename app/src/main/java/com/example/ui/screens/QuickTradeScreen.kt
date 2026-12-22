@@ -192,10 +192,22 @@ fun QuickTradeScreen(
     contentWindowInsets = WindowInsets.safeDrawing.exclude(WindowInsets.ime),
     bottomBar = {
       if (!isImeVisible) {
-        NavigationBar(
-          containerColor = MaterialTheme.colorScheme.surfaceContainer,
-          windowInsets = WindowInsets.navigationBars,
+        Surface(
+          color = MaterialTheme.colorScheme.surfaceContainer,
+          modifier = Modifier.fillMaxWidth(),
         ) {
+          Column(modifier = Modifier.fillMaxWidth()) {
+            Box(
+              modifier =
+                Modifier.fillMaxWidth()
+                  .height(1.dp)
+                  .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+            )
+            NavigationBar(
+              containerColor = MaterialTheme.colorScheme.surfaceContainer,
+              tonalElevation = 0.dp,
+              windowInsets = WindowInsets.navigationBars,
+            ) {
           NavigationBarItem(
             selected = uiState.activeTab == MainTab.TRADE,
             onClick = {
@@ -269,6 +281,8 @@ fun QuickTradeScreen(
             ),
           modifier = Modifier.testTag("nav_tab_operations"),
         )
+            }
+          }
         }
       }
     },
@@ -367,6 +381,10 @@ fun QuickTradeScreen(
                   expanded = uiState.isEquityCurveExpanded,
                   backgroundSyncActive =
                     uiState.backgroundSyncEnabled && uiState.hasActiveCredentials,
+                  availableUsdt = uiState.availableBalanceUsdt,
+                  unrealizedPnlUsdt = uiState.totalUnrealizedPnl,
+                  exposedRiskUsdt = uiState.exposedRiskSummary?.totalSlRiskUsdt,
+                  exchangeLabel = uiState.selectedExchange.displayName,
                   onToggleExpand = onToggleEquityCurve,
                   onSelectRange = onSelectEquityRange,
                 )
@@ -955,92 +973,136 @@ private fun PairAndTickerCard(
       label = "ticker_flash_color",
     )
 
-  Surface(
-    color = tradingColors.cardElevated,
-    shape = RoundedCornerShape(24.dp),
-    tonalElevation = 2.dp,
+  val cardShape = RoundedCornerShape(28.dp)
+  val is24hPositive = (uiState.change24hPct ?: 0.0) >= 0.0
+  val entryVal = uiState.entryPriceInput.toDoubleOrNull()
+  val slVal = uiState.stopLossInput.toDoubleOrNull()
+  val calcResult = uiState.calculationResult
+  val inferredDir: TradeDirection? =
+    if (entryVal != null && slVal != null && entryVal > 0 && slVal > 0 && entryVal != slVal) {
+      if (slVal < entryVal) TradeDirection.LONG else TradeDirection.SHORT
+    } else null
+  val slDistPct =
+    if (inferredDir != null && entryVal != null && slVal != null) {
+      abs(((slVal - entryVal) / entryVal) * 100.0)
+    } else null
+
+  val (statusText, statusColor) =
+    when (uiState.tickerStatus) {
+      TickerStatus.LIVE -> "LIVE" to tradingColors.longAccent
+      TickerStatus.RATE_LIMITED -> "3s" to tradingColors.consoleWarn
+      TickerStatus.ERROR -> "ERR" to tradingColors.shortAccent
+      TickerStatus.CONNECTING -> "SYNC" to MaterialTheme.colorScheme.primary
+    }
+
+  Row(
     modifier = Modifier.fillMaxWidth(),
+    horizontalArrangement = Arrangement.spacedBy(10.dp),
   ) {
-    Column(
-      modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-      verticalArrangement = Arrangement.spacedBy(8.dp),
+    // Left Highlight Squircle Card: Pair selector + Live price + 24h delta + favorite star
+    val leftBgBrush =
+      remember(is24hPositive, tradingColors.cardElevated) {
+        if (is24hPositive) {
+          androidx.compose.ui.graphics.Brush.verticalGradient(
+            colors = listOf(
+              androidx.compose.ui.graphics.Color(0xFF7BE476),
+              androidx.compose.ui.graphics.Color(0xFF4EC455),
+              androidx.compose.ui.graphics.Color(0xFF319E3D),
+            )
+          )
+        } else {
+          androidx.compose.ui.graphics.Brush.verticalGradient(
+            colors = listOf(tradingColors.cardElevated, androidx.compose.ui.graphics.Color(0xFF0E100E))
+          )
+        }
+      }
+    val leftTitleColor = if (is24hPositive) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurface
+    val leftMutedColor =
+      if (is24hPositive) androidx.compose.ui.graphics.Color.White.copy(alpha = 0.80f)
+      else MaterialTheme.colorScheme.onSurfaceVariant
+    val leftBorder =
+      if (is24hPositive) androidx.compose.ui.graphics.Color.White.copy(alpha = 0.14f)
+      else MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)
+
+    Box(
+      modifier =
+        Modifier.weight(1.22f)
+          .heightIn(min = 126.dp)
+          .clip(cardShape)
+          .background(leftBgBrush)
+          .border(1.dp, leftBorder, cardShape)
+          .clickable(onClick = onOpenPairSheet)
+          .testTag("pair_selector_button"),
     ) {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+      Column(
+        modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        Surface(
-          color = MaterialTheme.colorScheme.surface,
-          shape = CircleShape,
-          modifier =
-            Modifier.weight(1f)
-              .heightIn(min = 48.dp)
-              .clip(CircleShape)
-              .clickable(onClick = onOpenPairSheet)
-              .testTag("pair_selector_button"),
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-          Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-          ) {
+          Column(modifier = Modifier.weight(1f)) {
             Row(
               verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
+              horizontalArrangement = Arrangement.spacedBy(3.dp),
             ) {
               Text(
                 text = uiState.selectedPair,
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = leftTitleColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
               )
-              if (contract != null) {
-                Surface(
-                  color = MaterialTheme.colorScheme.secondaryContainer,
-                  shape = CircleShape,
-                ) {
-                  Text(
-                    text = "Max ${contract.maxLever}x",
-                    fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 10.sp,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                  )
-                }
-              }
+              Icon(
+                imageVector = Icons.Rounded.KeyboardArrowDown,
+                contentDescription = "Cambiar par",
+                tint = leftMutedColor,
+                modifier = Modifier.size(16.dp),
+              )
             }
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+              PulsingStatusDot(
+                color = if (is24hPositive) androidx.compose.ui.graphics.Color.White else statusColor,
+                isActive = uiState.tickerStatus == TickerStatus.LIVE,
+                dotSize = 5.dp,
+              )
+              Text(
+                text = "$statusText · Max ${contract?.maxLever ?: "--"}x",
+                fontFamily = JetBrainsMonoFontFamily,
+                fontSize = 9.5.sp,
+                color = leftMutedColor,
+                maxLines = 1,
+              )
+            }
+          }
+
+          IconButton(
+            onClick = { onToggleFavorite(uiState.selectedPair) },
+            modifier = Modifier.size(48.dp).testTag("pair_favorite_button"),
+          ) {
             Icon(
-              imageVector = Icons.Rounded.KeyboardArrowDown,
-              contentDescription = "Cambiar par",
-              tint = MaterialTheme.colorScheme.onSurfaceVariant,
+              imageVector = if (isFav) Icons.Rounded.Star else Icons.Rounded.StarOutline,
+              contentDescription = if (isFav) "Quitar de favoritos" else "Guardar en favoritos",
+              tint =
+                when {
+                  isFav && is24hPositive -> androidx.compose.ui.graphics.Color.White
+                  isFav -> tradingColors.goldFavorite
+                  else -> leftMutedColor
+                },
+              modifier = Modifier.size(20.dp),
             )
           }
         }
 
-        Spacer(modifier = Modifier.width(8.dp))
-
-        IconButton(
-          onClick = { onToggleFavorite(uiState.selectedPair) },
-          modifier = Modifier.size(48.dp).testTag("pair_favorite_button"),
-        ) {
-          Icon(
-            imageVector = if (isFav) Icons.Rounded.Star else Icons.Rounded.StarOutline,
-            contentDescription = if (isFav) "Quitar de favoritos" else "Guardar en favoritos",
-            tint =
-              if (isFav) tradingColors.goldFavorite
-              else MaterialTheme.colorScheme.onSurfaceVariant,
-          )
-        }
-      }
-
-      Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-      ) {
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(10.dp),
+        Column(
+          modifier = Modifier.padding(end = 8.dp),
+          verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
           Text(
             text =
@@ -1050,55 +1112,123 @@ private fun PairAndTickerCard(
                   pricePlace,
                   contract?.priceEndStep ?: 1,
                 )
-              } ?: "Conectando...",
-            fontFamily = JetBrainsMonoFontFamily,
-            fontWeight = FontWeight.Bold,
-            fontSize = 22.sp,
-            color = priceColor,
+              } ?: "---",
+            fontFamily = com.example.ui.theme.PlusJakartaSansFontFamily,
+            fontWeight = FontWeight.Normal,
+            fontSize = 23.sp,
+            letterSpacing = (-0.8).sp,
+            color =
+              when {
+                tickDirection == 1 && !is24hPositive -> tradingColors.longAccent
+                tickDirection == -1 && !is24hPositive -> tradingColors.shortAccent
+                else -> leftTitleColor
+              },
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
           )
-
           uiState.change24hPct?.let { pct ->
-            val positive = pct >= 0.0
-            val badgeColor = if (positive) tradingColors.longAccent else tradingColors.shortAccent
-            Surface(
-              color = badgeColor.copy(alpha = 0.16f),
-              shape = CircleShape,
-            ) {
-              Text(
-                text = "${if (positive) "+" else ""}${String.format(Locale.US, "%.2f", pct)}%",
-                fontFamily = JetBrainsMonoFontFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 11.sp,
-                color = badgeColor,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-              )
-            }
+            val pos = pct >= 0.0
+            Text(
+              text = "${if (pos) "+" else ""}${String.format(Locale.US, "%.2f", pct)}% 24h",
+              fontFamily = JetBrainsMonoFontFamily,
+              fontWeight = FontWeight.SemiBold,
+              fontSize = 10.5.sp,
+              color =
+                when {
+                  is24hPositive -> androidx.compose.ui.graphics.Color.White.copy(alpha = 0.90f)
+                  pos -> tradingColors.longAccent
+                  else -> tradingColors.shortAccent
+                },
+              maxLines = 1,
+            )
           }
         }
+      }
+    }
 
-        val (statusText, statusColor) =
-          when (uiState.tickerStatus) {
-            TickerStatus.LIVE -> "LIVE 1s" to tradingColors.longAccent
-            TickerStatus.RATE_LIMITED -> "LIMIT 3s" to tradingColors.consoleWarn
-            TickerStatus.ERROR -> "RETRY 3s" to tradingColors.shortAccent
-            TickerStatus.CONNECTING -> "SYNC..." to MaterialTheme.colorScheme.primary
-          }
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-          // #4 Breathing pulse on LIVE 1s status dot
-          PulsingStatusDot(
-            color = statusColor,
-            isActive = uiState.tickerStatus == TickerStatus.LIVE,
-            dotSize = 7.dp,
+    // Right Obsidian Telemetry Card: Calculated Leverage / Direction / SL buffer offset
+    val effBufPct =
+      QuickTradeCalculator.effectiveSafetyBuffer(uiState.safetyBufferOffsetPct) * 100.0
+    Box(
+      modifier =
+        Modifier.weight(0.95f)
+          .heightIn(min = 126.dp)
+          .clip(cardShape)
+          .background(tradingColors.cardElevated)
+          .border(
+            width = 1.dp,
+            color =
+              when (inferredDir) {
+                TradeDirection.LONG -> tradingColors.longAccent.copy(alpha = 0.35f)
+                TradeDirection.SHORT -> tradingColors.shortAccent.copy(alpha = 0.35f)
+                null -> MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)
+              },
+            shape = cardShape,
+          ),
+    ) {
+      Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+          Text(
+            text =
+              when (inferredDir) {
+                TradeDirection.LONG -> "Plan LONG"
+                TradeDirection.SHORT -> "Plan SHORT"
+                null -> "Isolated"
+              },
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
           )
           Text(
-            text = statusText,
+            text = "Buf. Liq ${String.format(Locale.US, "%.2f", effBufPct)}%",
+            fontFamily = JetBrainsMonoFontFamily,
+            fontSize = 9.5.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+          )
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+          Row(
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+          ) {
+            Text(
+              text = calcResult?.let { "${it.leverage}" } ?: "--",
+              fontFamily = com.example.ui.theme.PlusJakartaSansFontFamily,
+              fontWeight = FontWeight.Normal,
+              fontSize = 26.sp,
+              letterSpacing = (-0.8).sp,
+              color = MaterialTheme.colorScheme.onSurface,
+              maxLines = 1,
+            )
+            Text(
+              text = "x",
+              fontFamily = JetBrainsMonoFontFamily,
+              fontSize = 12.sp,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              modifier = Modifier.padding(bottom = 4.dp),
+            )
+          }
+          Text(
+            text =
+              slDistPct?.let {
+                "SL ${if (inferredDir == TradeDirection.SHORT) "+" else "-"}${String.format(Locale.US, "%.2f", it)}%"
+              } ?: "Sin SL aún",
             fontFamily = JetBrainsMonoFontFamily,
             fontSize = 10.sp,
-            fontWeight = FontWeight.Bold,
-            color = statusColor,
+            fontWeight = FontWeight.SemiBold,
+            color =
+              when (inferredDir) {
+                TradeDirection.LONG -> tradingColors.longAccent
+                TradeDirection.SHORT -> tradingColors.shortAccent
+                null -> MaterialTheme.colorScheme.onSurfaceVariant
+              },
+            maxLines = 1,
           )
         }
       }
@@ -1136,14 +1266,14 @@ private fun CompactThreeColumnForm(
     )
 
   Surface(
-    color = MaterialTheme.colorScheme.surfaceContainer,
-    shape = RoundedCornerShape(24.dp),
+    color = tradingColors.cardElevated,
+    shape = RoundedCornerShape(28.dp),
     modifier =
       Modifier.fillMaxWidth()
-        .border(width = 1.2.dp, color = formBorderColor, shape = RoundedCornerShape(24.dp)),
+        .border(width = 1.dp, color = formBorderColor, shape = RoundedCornerShape(28.dp)),
   ) {
     Column(
-      modifier = Modifier.fillMaxWidth().padding(12.dp),
+      modifier = Modifier.fillMaxWidth().padding(14.dp),
       verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
       Row(

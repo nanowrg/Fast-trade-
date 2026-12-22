@@ -81,7 +81,7 @@ data class InlineTradeStatus(
 data class QuickTradeUiState(
   val activeTab: MainTab = MainTab.TRADE,
   val selectedExchange: ExchangeId = ExchangeId.BITGET,
-  val selectedTheme: TerminalThemePreset = TerminalThemes.byId("tokyo_night"),
+  val selectedTheme: TerminalThemePreset = TerminalThemes.byId("obsidian_pulse"),
   val selectedIconStyle: AppIconStyle = AppIconStyle.DEFAULT,
   val iconStyleStatusMessage: String? = null,
   val alertsEnabled: Boolean = true,
@@ -120,6 +120,9 @@ data class QuickTradeUiState(
   val riskPresets: List<String> = UserPreferencesRepository.DEFAULT_RISK_PRESETS,
   val riskPresetInputs: List<String> = UserPreferencesRepository.DEFAULT_RISK_PRESETS,
   val riskPresetsStatusMessage: String? = null,
+  val safetyBufferOffsetPct: Double = 0.0,
+  val safetyBufferStatusMessage: String? = null,
+  val btcReferencePrice: Double? = null,
   val calculationResult: OrderCalculationResult? = null,
   val executionWarning: String? = null,
   val lastInlineStatus: InlineTradeStatus? = null,
@@ -284,6 +287,7 @@ class QuickTradeViewModel(
           backgroundSyncEnabled = boot.backgroundEquitySyncEnabled,
           riskPresets = boot.riskPresets,
           riskPresetInputs = boot.riskPresets,
+          safetyBufferOffsetPct = boot.safetyBufferOffsetPct,
           favoritePairs = boot.favoritePairs,
           selectedPair = savedPair,
           equityHistory = savedEquity,
@@ -333,6 +337,11 @@ class QuickTradeViewModel(
       launch {
         preferences.riskPresets.collect { presets ->
           _uiState.update { it.copy(riskPresets = presets) }
+        }
+      }
+      launch {
+        preferences.safetyBufferOffsetPct.collect { offsetPct ->
+          _uiState.update { it.copy(safetyBufferOffsetPct = offsetPct) }
         }
       }
       observeFavoritesFor(exchange)
@@ -644,6 +653,9 @@ class QuickTradeViewModel(
                   liveBestBid = ticker.bestBid,
                   liveBestAsk = ticker.bestAsk,
                   change24hPct = ticker.change24hPct,
+                  btcReferencePrice =
+                    if (symbol.equals("BTCUSDT", ignoreCase = true)) ticker.lastPrice
+                    else prev.btcReferencePrice,
                   tickerStatus = TickerStatus.LIVE,
                 )
               }
@@ -1311,6 +1323,7 @@ class QuickTradeViewModel(
         iconStyleStatusMessage = null,
       )
     }
+    refreshBtcReferencePriceIfNeeded()
   }
 
   fun onCloseSettings() {
@@ -1318,10 +1331,56 @@ class QuickTradeViewModel(
       it.copy(
         isSettingsOpen = false,
         riskPresetsStatusMessage = null,
+        safetyBufferStatusMessage = null,
         credentialsStatusMessage = null,
         bitunixStatusMessage = null,
         iconStyleStatusMessage = null,
       )
+    }
+  }
+
+  private fun refreshBtcReferencePriceIfNeeded() {
+    val state = _uiState.value
+    if (state.selectedPair.equals("BTCUSDT", ignoreCase = true) && state.livePrice != null) {
+      _uiState.update { it.copy(btcReferencePrice = state.livePrice) }
+      return
+    }
+    val gateway = activeGateway(state.selectedExchange)
+    viewModelScope.launch {
+      gateway.fetchTicker("BTCUSDT").onSuccess { ticker ->
+        if (ticker.lastPrice > 0.0) {
+          _uiState.update { it.copy(btcReferencePrice = ticker.lastPrice) }
+        }
+      }
+    }
+  }
+
+  fun onSafetyBufferOffsetChanged(offsetPct: Double) {
+    val clamped =
+      if (offsetPct.isFinite()) {
+        val rounded = kotlin.math.round(offsetPct * 20.0) / 20.0 // clean 0.05% steps
+        rounded.coerceIn(
+          QuickTradeCalculator.MIN_SAFETY_BUFFER_OFFSET_PCT,
+          QuickTradeCalculator.MAX_SAFETY_BUFFER_OFFSET_PCT,
+        )
+      } else {
+        0.0
+      }
+    _uiState.update { it.copy(safetyBufferOffsetPct = clamped, safetyBufferStatusMessage = null) }
+    viewModelScope.launch {
+      preferences.setSafetyBufferOffsetPct(clamped)
+    }
+  }
+
+  fun onResetSafetyBufferOffset() {
+    _uiState.update {
+      it.copy(
+        safetyBufferOffsetPct = 0.0,
+        safetyBufferStatusMessage = "Restablecido al base 0.50% (ajuste 0.00%).",
+      )
+    }
+    viewModelScope.launch {
+      preferences.setSafetyBufferOffsetPct(0.0)
     }
   }
 
@@ -1816,6 +1875,7 @@ class QuickTradeViewModel(
           stopLossPrice = stopLoss,
           contract = contract,
           riskTiers = tiers,
+          safetyBuffer = QuickTradeCalculator.effectiveSafetyBuffer(state.safetyBufferOffsetPct),
         )
       )
 

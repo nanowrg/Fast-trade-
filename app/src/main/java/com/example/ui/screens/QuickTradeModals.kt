@@ -97,8 +97,8 @@ fun OrderConfirmationModal(
 
   AlertDialog(
     onDismissRequest = onDismiss,
-    shape = RoundedCornerShape(28.dp),
-    containerColor = MaterialTheme.colorScheme.surface,
+    shape = RoundedCornerShape(30.dp),
+    containerColor = tradingColors.cardElevated,
     title = {
       Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
@@ -307,8 +307,8 @@ fun ClosePositionConfirmDialog(
 
   AlertDialog(
     onDismissRequest = onDismiss,
-    shape = RoundedCornerShape(28.dp),
-    containerColor = MaterialTheme.colorScheme.surface,
+    shape = RoundedCornerShape(30.dp),
+    containerColor = tradingColors.cardElevated,
     title = {
       Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
@@ -473,8 +473,8 @@ fun PairSelectorBottomSheet(
   ModalBottomSheet(
     onDismissRequest = onDismiss,
     sheetState = sheetState,
-    containerColor = MaterialTheme.colorScheme.surface,
-    shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+    containerColor = tradingColors.cardElevated,
+    shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
   ) {
     Column(
       modifier =

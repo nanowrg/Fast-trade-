@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
@@ -38,6 +39,7 @@ data class BootstrapPreferences(
   val tradeAlertsEnabled: Boolean,
   val backgroundEquitySyncEnabled: Boolean,
   val riskPresets: List<String>,
+  val safetyBufferOffsetPct: Double,
   val favoritePairs: Set<String>,
   val selectedPair: String,
   val equityHistory: List<EquityPoint>,
@@ -58,6 +60,8 @@ class UserPreferencesRepository(private val context: Context) {
     val TRADE_ALERTS_ENABLED = booleanPreferencesKey("trade_alerts_enabled")
     val BACKGROUND_EQUITY_SYNC_ENABLED = booleanPreferencesKey("background_equity_sync_enabled")
     val RISK_PRESETS = stringPreferencesKey("risk_presets")
+    val SAFETY_BUFFER_OFFSET_PCT = doublePreferencesKey("safety_buffer_offset_pct")
+    val OBSIDIAN_UI_DEFAULT_APPLIED = booleanPreferencesKey("obsidian_ui_default_applied")
     val BITGET_API_KEY = stringPreferencesKey("bitget_api_key")
     val BITGET_SECRET_KEY = stringPreferencesKey("bitget_secret_key")
     val BITGET_PASSPHRASE = stringPreferencesKey("bitget_passphrase")
@@ -73,7 +77,7 @@ class UserPreferencesRepository(private val context: Context) {
     }
 
   val selectedThemeId: Flow<String> =
-    context.quickTradeDataStore.data.map { prefs -> prefs[Keys.SELECTED_THEME] ?: "tokyo_night" }
+    context.quickTradeDataStore.data.map { prefs -> prefs[Keys.SELECTED_THEME] ?: DEFAULT_THEME_ID }
 
   val selectedIconStyle: Flow<AppIconStyle> =
     context.quickTradeDataStore.data.map { prefs ->
@@ -91,6 +95,11 @@ class UserPreferencesRepository(private val context: Context) {
   val riskPresets: Flow<List<String>> =
     context.quickTradeDataStore.data.map { prefs -> parseRiskPresets(prefs[Keys.RISK_PRESETS]) }
 
+  val safetyBufferOffsetPct: Flow<Double> =
+    context.quickTradeDataStore.data.map { prefs ->
+      clampSafetyBufferOffsetPct(prefs[Keys.SAFETY_BUFFER_OFFSET_PCT] ?: 0.0)
+    }
+
   val credentials: Flow<StoredCredentials> =
     context.quickTradeDataStore.data.map { prefs -> extractBitgetCreds(prefs) }
 
@@ -107,15 +116,23 @@ class UserPreferencesRepository(private val context: Context) {
    * Reads all bootstrap state in a single DataStore transaction on cold start.
    */
   suspend fun loadBootstrapPreferences(): BootstrapPreferences {
-    val prefs = context.quickTradeDataStore.data.first()
+    var prefs = context.quickTradeDataStore.data.first()
+    if (prefs[Keys.OBSIDIAN_UI_DEFAULT_APPLIED] != true) {
+      context.quickTradeDataStore.edit { editable ->
+        editable[Keys.SELECTED_THEME] = DEFAULT_THEME_ID
+        editable[Keys.OBSIDIAN_UI_DEFAULT_APPLIED] = true
+      }
+      prefs = context.quickTradeDataStore.data.first()
+    }
     val exchange = ExchangeId.fromId(prefs[Keys.SELECTED_EXCHANGE])
     return BootstrapPreferences(
       selectedExchange = exchange,
-      selectedThemeId = prefs[Keys.SELECTED_THEME] ?: "tokyo_night",
+      selectedThemeId = prefs[Keys.SELECTED_THEME] ?: DEFAULT_THEME_ID,
       selectedIconStyleId = prefs[Keys.SELECTED_ICON_STYLE] ?: AppIconStyle.DEFAULT.id,
       tradeAlertsEnabled = prefs[Keys.TRADE_ALERTS_ENABLED] ?: true,
       backgroundEquitySyncEnabled = prefs[Keys.BACKGROUND_EQUITY_SYNC_ENABLED] ?: true,
       riskPresets = parseRiskPresets(prefs[Keys.RISK_PRESETS]),
+      safetyBufferOffsetPct = clampSafetyBufferOffsetPct(prefs[Keys.SAFETY_BUFFER_OFFSET_PCT] ?: 0.0),
       favoritePairs = extractFavoritesFor(prefs, exchange),
       selectedPair = extractSelectedPairFor(prefs, exchange),
       equityHistory = parseEquityHistory(prefs[equityKeyFor(exchange)]),
@@ -178,6 +195,13 @@ class UserPreferencesRepository(private val context: Context) {
     val normalized = normalizeRiskPresets(presets)
     context.quickTradeDataStore.edit { prefs ->
       prefs[Keys.RISK_PRESETS] = normalized.joinToString(",")
+    }
+  }
+
+  suspend fun setSafetyBufferOffsetPct(offsetPct: Double) {
+    val clamped = clampSafetyBufferOffsetPct(offsetPct)
+    context.quickTradeDataStore.edit { prefs ->
+      prefs[Keys.SAFETY_BUFFER_OFFSET_PCT] = clamped
     }
   }
 
@@ -307,7 +331,18 @@ class UserPreferencesRepository(private val context: Context) {
     return if (clean.size == 3) clean else DEFAULT_RISK_PRESETS
   }
 
+  private fun clampSafetyBufferOffsetPct(value: Double): Double =
+    if (value.isFinite()) {
+      value.coerceIn(
+        com.example.domain.math.QuickTradeCalculator.MIN_SAFETY_BUFFER_OFFSET_PCT,
+        com.example.domain.math.QuickTradeCalculator.MAX_SAFETY_BUFFER_OFFSET_PCT,
+      )
+    } else {
+      0.0
+    }
+
   companion object {
+    const val DEFAULT_THEME_ID = "obsidian_pulse"
     val DEFAULT_RISK_PRESETS = listOf("0.5", "1", "2")
     val DEFAULT_BITGET_FAVORITES = setOf("BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT")
     val DEFAULT_BITUNIX_FAVORITES = setOf("BTCUSDT", "BNBUSDT", "DOGEUSDT", "SUIUSDT")

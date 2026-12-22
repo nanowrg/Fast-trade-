@@ -71,6 +71,7 @@ import com.example.domain.model.OpenPosition
 import com.example.domain.model.PendingOrder
 import com.example.domain.model.PositionPricePoint
 import com.example.domain.model.TradeDirection
+import com.example.ui.components.HighlightStatCard
 import com.example.ui.components.OdometerText
 import com.example.ui.components.PositionLevelChart
 import com.example.ui.components.PulsingStatusDot
@@ -110,74 +111,52 @@ fun OperationsTabView(
     modifier = modifier.fillMaxSize().testTag("operations_tab_view"),
     verticalArrangement = Arrangement.spacedBy(10.dp),
   ) {
-    // Summary strip focused on live PnL & active/pending counts
-    Surface(
-      color = tradingColors.cardElevated,
-      shape = RoundedCornerShape(22.dp),
-      tonalElevation = 2.dp,
-      modifier =
-        Modifier.fillMaxWidth()
-          .border(
-            width = 1.dp,
-            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.28f),
-            shape = RoundedCornerShape(22.dp),
-          ),
+    // Twin hero telemetry squircle cards (Left vibrant emerald / Right matte obsidian)
+    val totalMarginSum = remember(positions) { positions.sumOf { it.marginUsed } }
+    val avgRoePct =
+      if (totalMarginSum > 0.0) (totalPnl / totalMarginSum) * 100.0 else 0.0
+    val longCountAll = remember(positions) { positions.count { it.direction == TradeDirection.LONG } }
+    val shortCountAll = remember(positions) { positions.size - longCountAll }
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-      Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-      ) {
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          PulsingStatusDot(
-            color =
-              when {
-                positions.isNotEmpty() -> tradingColors.longAccent
-                pendingOrders.isNotEmpty() -> tradingColors.consoleWarn
-                else -> MaterialTheme.colorScheme.onSurfaceVariant
-              },
-            isActive = positions.isNotEmpty() || pendingOrders.isNotEmpty(),
-            dotSize = 8.dp,
-          )
-          Column {
-            Text(
-              text = stringResource(R.string.tab_operations),
-              style = MaterialTheme.typography.titleMedium,
-              fontWeight = FontWeight.Bold,
-              color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-              text =
-                "${exchange.displayName} · ${positions.size} abierta(s) · ${pendingOrders.size} pendiente(s)",
-              fontFamily = JetBrainsMonoFontFamily,
-              fontSize = 10.sp,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-          }
-        }
+      HighlightStatCard(
+        title = "PnL en vivo",
+        subtitle = "${exchange.displayName} · ${positions.size} abierta(s)",
+        heroValue =
+          if (positions.isNotEmpty()) "$totalPrefix${QuickTradeCalculator.formatUsdt(abs(totalPnl))}"
+          else "0.00",
+        heroUnit = "$",
+        deltaText =
+          if (positions.isNotEmpty())
+            "${if (avgRoePct >= 0.0) "+" else ""}${String.format(Locale.US, "%.1f", avgRoePct)}% ROE"
+          else null,
+        isVibrantPositive = isTotalPositive,
+        deltaColor =
+          if (isTotalPositive) androidx.compose.ui.graphics.Color.White.copy(alpha = 0.9f)
+          else tradingColors.shortAccent,
+        minHeight = 148.dp,
+        modifier = Modifier.weight(1f),
+      )
 
-        if (positions.isNotEmpty()) {
-          Surface(
-            color = totalPnlColor.copy(alpha = 0.16f),
-            shape = CircleShape,
-          ) {
-            OdometerText(
-              text = "$totalPrefix$${QuickTradeCalculator.formatUsdt(abs(totalPnl))}",
-              style =
-                TextStyle(
-                  fontFamily = JetBrainsMonoFontFamily,
-                  fontSize = 14.sp,
-                  fontWeight = FontWeight.Bold,
-                ),
-              color = totalPnlColor,
-              modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-            )
-          }
-        }
-      }
+      HighlightStatCard(
+        title = "Exposición",
+        subtitle = "${pendingOrders.size} orden(es) pend.",
+        heroValue =
+          if (positions.isNotEmpty()) QuickTradeCalculator.formatUsdt(totalMarginSum)
+          else "${pendingOrders.size}",
+        heroUnit = if (positions.isNotEmpty()) "USDT" else "PEND",
+        deltaText =
+          if (positions.isNotEmpty()) "${longCountAll}L · ${shortCountAll}S"
+          else "Sin riesgo",
+        deltaColor =
+          if (positions.isNotEmpty()) tradingColors.shortAccent
+          else MaterialTheme.colorScheme.onSurfaceVariant,
+        isVibrantPositive = false,
+        minHeight = 148.dp,
+        modifier = Modifier.weight(1f),
+      )
     }
 
     // Compact 2-pill portfolio summary when multiple positions are open
@@ -294,13 +273,13 @@ fun OperationsTabView(
     if (positions.isEmpty() && pendingOrders.isEmpty()) {
       Surface(
         color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(28.dp),
         modifier =
           Modifier.fillMaxWidth()
             .border(
               width = 1.dp,
-              color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f),
-              shape = RoundedCornerShape(22.dp),
+              color = MaterialTheme.colorScheme.outline.copy(alpha = 0.28f),
+              shape = RoundedCornerShape(28.dp),
             ),
       ) {
         Column(
@@ -446,12 +425,11 @@ fun OpenPositionCard(
 
   val beLabel =
     if (exchange == ExchangeId.BITGET && position.isBreakEvenExchangeNative) "BE" else "PE"
-  val cardShape = RoundedCornerShape(22.dp)
+  val cardShape = RoundedCornerShape(28.dp)
 
   Surface(
     color = tradingColors.cardElevated,
     shape = cardShape,
-    tonalElevation = 1.dp,
     modifier =
       Modifier.fillMaxWidth()
         .clip(cardShape)
@@ -832,14 +810,13 @@ fun PendingOrderCard(
 
   Surface(
     color = tradingColors.cardElevated,
-    shape = RoundedCornerShape(22.dp),
-    tonalElevation = 1.dp,
+    shape = RoundedCornerShape(28.dp),
     modifier =
       Modifier.fillMaxWidth()
         .border(
-          width = 1.6.dp,
+          width = 1.4.dp,
           color = breathingBorder,
-          shape = RoundedCornerShape(22.dp),
+          shape = RoundedCornerShape(28.dp),
         )
         .testTag("pending_order_card_${order.orderId}"),
   ) {

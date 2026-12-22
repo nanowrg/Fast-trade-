@@ -60,7 +60,7 @@ import kotlin.math.abs
  */
 fun Modifier.terminalAmbientGlow(
   accentColor: Color,
-  alpha: Float = 0.11f,
+  alpha: Float = 0.055f,
 ): Modifier =
   this.drawBehind {
     val radius = size.width * 0.95f
@@ -228,56 +228,66 @@ fun SafetyDistanceBar(
     modifier = modifier.fillMaxWidth(),
     verticalArrangement = Arrangement.spacedBy(3.dp),
   ) {
-    Canvas(modifier = Modifier.fillMaxWidth().height(8.dp)) {
+    Canvas(modifier = Modifier.fillMaxWidth().height(16.dp)) {
       val cy = size.height / 2f
-      val pad = 4.dp.toPx()
+      val pad = 6.dp.toPx()
       val usableW = (size.width - pad * 2f).coerceAtLeast(1f)
+      val holeColor = tradingColors.cardElevated
 
       val (entryX, slX, liqX) =
         if (direction == TradeDirection.LONG) {
-          // Liq (left) -> SL -> Entry (right)
           val lX = pad
           val eX = pad + usableW
           val sX = eX - usableW * slRatio
           Triple(eX, sX, lX)
         } else {
-          // Entry (left) -> SL -> Liq (right)
           val eX = pad
           val lX = pad + usableW
           val sX = eX + usableW * slRatio
           Triple(eX, sX, lX)
         }
 
-      drawRoundRect(
-        color = trackColor,
-        topLeft = Offset(pad, cy - 1.5.dp.toPx()),
-        size = Size(usableW, 3.dp.toPx()),
-        cornerRadius = CornerRadius(2.dp.toPx()),
+      // Calibrated end ticks & hairline rail
+      drawLine(trackColor, Offset(pad, cy - 4.dp.toPx()), Offset(pad, cy + 4.dp.toPx()), 1.2.dp.toPx())
+      drawLine(
+        trackColor,
+        Offset(pad + usableW, cy - 4.dp.toPx()),
+        Offset(pad + usableW, cy + 4.dp.toPx()),
+        1.2.dp.toPx(),
       )
+      drawLine(trackColor, Offset(pad, cy), Offset(pad + usableW, cy), 1.4.dp.toPx())
 
       // Safe SL buffer segment between Liq and SL
       val bufStart = minOf(liqX, slX)
       val bufEnd = maxOf(liqX, slX)
       drawRoundRect(
-        color = liqColor.copy(alpha = 0.45f),
-        topLeft = Offset(bufStart, cy - 1.5.dp.toPx()),
-        size = Size((bufEnd - bufStart).coerceAtLeast(1f), 3.dp.toPx()),
-        cornerRadius = CornerRadius(2.dp.toPx()),
+        color = liqColor.copy(alpha = 0.38f),
+        topLeft = Offset(bufStart, cy - 2.2.dp.toPx()),
+        size = Size((bufEnd - bufStart).coerceAtLeast(1f), 4.4.dp.toPx()),
+        cornerRadius = CornerRadius(2.2.dp.toPx()),
       )
 
       // Active SL risk zone between Entry and SL
       val riskStart = minOf(entryX, slX)
       val riskEnd = maxOf(entryX, slX)
       drawRoundRect(
-        color = dirColor.copy(alpha = 0.75f),
-        topLeft = Offset(riskStart, cy - 1.5.dp.toPx()),
-        size = Size((riskEnd - riskStart).coerceAtLeast(1f), 3.dp.toPx()),
-        cornerRadius = CornerRadius(2.dp.toPx()),
+        color = dirColor.copy(alpha = 0.85f),
+        topLeft = Offset(riskStart, cy - 2.4.dp.toPx()),
+        size = Size((riskEnd - riskStart).coerceAtLeast(1f), 4.8.dp.toPx()),
+        cornerRadius = CornerRadius(2.4.dp.toPx()),
       )
 
       drawCircle(color = liqColor, radius = 3.2.dp.toPx(), center = Offset(liqX, cy))
-      drawCircle(color = slColor, radius = 3.5.dp.toPx(), center = Offset(slX, cy))
-      drawCircle(color = dirColor, radius = 3.5.dp.toPx(), center = Offset(entryX, cy))
+      drawRoundRect(
+        color = slColor,
+        topLeft = Offset(slX - 2.dp.toPx(), cy - 5.dp.toPx()),
+        size = Size(4.dp.toPx(), 10.dp.toPx()),
+        cornerRadius = CornerRadius(2.dp.toPx()),
+      )
+      // Signature hollow ring dot for Entry
+      drawCircle(color = dirColor.copy(alpha = 0.25f), radius = 7.dp.toPx(), center = Offset(entryX, cy))
+      drawCircle(color = dirColor, radius = 5.dp.toPx(), center = Offset(entryX, cy))
+      drawCircle(color = holeColor, radius = 2.1.dp.toPx(), center = Offset(entryX, cy))
     }
 
     Row(

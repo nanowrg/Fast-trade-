@@ -117,6 +117,8 @@ fun SettingsScreen(
   onRiskPresetInputChanged: (Int, String) -> Unit,
   onSaveRiskPresets: () -> Unit,
   onResetRiskPresets: () -> Unit,
+  onSafetyBufferOffsetChanged: (Double) -> Unit = {},
+  onResetSafetyBufferOffset: () -> Unit = {},
   onSelectIconStyle: (AppIconStyle) -> Unit,
   onSelectTheme: (String) -> Unit,
 ) {
@@ -199,9 +201,10 @@ fun SettingsScreen(
         // Section 1: Active Exchange Selector
         Surface(
           color = tradingColors.cardElevated,
-          shape = RoundedCornerShape(24.dp),
-          tonalElevation = 2.dp,
-          modifier = Modifier.fillMaxWidth(),
+          shape = RoundedCornerShape(28.dp),
+          modifier =
+            Modifier.fillMaxWidth()
+              .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.28f), RoundedCornerShape(28.dp)),
         ) {
           Column(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -282,9 +285,14 @@ fun SettingsScreen(
             ExchangeId.BITGET -> {
               Surface(
                 color = tradingColors.cardElevated,
-                shape = RoundedCornerShape(24.dp),
-                tonalElevation = 2.dp,
-                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(28.dp),
+                modifier =
+                  Modifier.fillMaxWidth()
+                    .border(
+                      1.dp,
+                      MaterialTheme.colorScheme.outline.copy(alpha = 0.28f),
+                      RoundedCornerShape(28.dp),
+                    ),
               ) {
                 Column(
                   modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -396,9 +404,14 @@ fun SettingsScreen(
             ExchangeId.BITUNIX -> {
               Surface(
                 color = tradingColors.cardElevated,
-                shape = RoundedCornerShape(24.dp),
-                tonalElevation = 2.dp,
-                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(28.dp),
+                modifier =
+                  Modifier.fillMaxWidth()
+                    .border(
+                      1.dp,
+                      MaterialTheme.colorScheme.outline.copy(alpha = 0.28f),
+                      RoundedCornerShape(28.dp),
+                    ),
               ) {
                 Column(
                   modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -486,9 +499,14 @@ fun SettingsScreen(
         // Section 3: Trade Alerts (Position Open & Stop Loss Close)
         Surface(
           color = tradingColors.cardElevated,
-          shape = RoundedCornerShape(24.dp),
-          tonalElevation = 2.dp,
-          modifier = Modifier.fillMaxWidth(),
+          shape = RoundedCornerShape(28.dp),
+          modifier =
+            Modifier.fillMaxWidth()
+              .border(
+                1.dp,
+                MaterialTheme.colorScheme.outline.copy(alpha = 0.28f),
+                RoundedCornerShape(28.dp),
+              ),
         ) {
           Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
@@ -529,9 +547,14 @@ fun SettingsScreen(
         // Section 3b: Continuous 24/7 Background Equity Curve Sync
         Surface(
           color = tradingColors.cardElevated,
-          shape = RoundedCornerShape(24.dp),
-          tonalElevation = 2.dp,
-          modifier = Modifier.fillMaxWidth(),
+          shape = RoundedCornerShape(28.dp),
+          modifier =
+            Modifier.fillMaxWidth()
+              .border(
+                1.dp,
+                MaterialTheme.colorScheme.outline.copy(alpha = 0.28f),
+                RoundedCornerShape(28.dp),
+              ),
         ) {
           Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
@@ -572,9 +595,14 @@ fun SettingsScreen(
         // Section 3c: Configurable 3 quick % Riesgo options
         Surface(
           color = tradingColors.cardElevated,
-          shape = RoundedCornerShape(24.dp),
-          tonalElevation = 2.dp,
-          modifier = Modifier.fillMaxWidth(),
+          shape = RoundedCornerShape(28.dp),
+          modifier =
+            Modifier.fillMaxWidth()
+              .border(
+                1.dp,
+                MaterialTheme.colorScheme.outline.copy(alpha = 0.28f),
+                RoundedCornerShape(28.dp),
+              ),
         ) {
           Column(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -690,12 +718,37 @@ fun SettingsScreen(
           }
         }
 
+        // Section 3d: Liquidation Distance Adjustment (%) with live BTC example
+        LiquidationDistanceSettingsCard(
+          offsetPct = uiState.safetyBufferOffsetPct,
+          btcReferencePrice =
+            if (uiState.selectedPair.equals("BTCUSDT", ignoreCase = true) && uiState.livePrice != null) {
+              uiState.livePrice
+            } else {
+              uiState.btcReferencePrice
+            },
+          statusMessage = uiState.safetyBufferStatusMessage,
+          onOffsetChanged = { next ->
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onSafetyBufferOffsetChanged(next)
+          },
+          onReset = {
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onResetSafetyBufferOffset()
+          },
+        )
+
         // Section 4: App Launcher Icon Style (Bitget × Bitunix Fusion)
         Surface(
           color = tradingColors.cardElevated,
-          shape = RoundedCornerShape(24.dp),
-          tonalElevation = 2.dp,
-          modifier = Modifier.fillMaxWidth(),
+          shape = RoundedCornerShape(28.dp),
+          modifier =
+            Modifier.fillMaxWidth()
+              .border(
+                1.dp,
+                MaterialTheme.colorScheme.outline.copy(alpha = 0.28f),
+                RoundedCornerShape(28.dp),
+              ),
         ) {
           Column(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -772,9 +825,14 @@ fun SettingsScreen(
         // Section 5: 18 Terminal Themes
         Surface(
           color = tradingColors.cardElevated,
-          shape = RoundedCornerShape(24.dp),
-          tonalElevation = 2.dp,
-          modifier = Modifier.fillMaxWidth(),
+          shape = RoundedCornerShape(28.dp),
+          modifier =
+            Modifier.fillMaxWidth()
+              .border(
+                1.dp,
+                MaterialTheme.colorScheme.outline.copy(alpha = 0.28f),
+                RoundedCornerShape(28.dp),
+              ),
         ) {
           Column(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -1121,6 +1179,511 @@ private fun SettingsIconTile(
           color = MaterialTheme.colorScheme.onSurfaceVariant,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun LiquidationDistanceSettingsCard(
+  offsetPct: Double,
+  btcReferencePrice: Double?,
+  statusMessage: String?,
+  onOffsetChanged: (Double) -> Unit,
+  onReset: () -> Unit,
+) {
+  val tradingColors = LocalTradingColors.current
+  var previewDirection by remember {
+    mutableStateOf(com.example.domain.model.TradeDirection.LONG)
+  }
+
+  val isLiveBtc = btcReferencePrice != null && btcReferencePrice > 0.0
+  val btcEntry = (btcReferencePrice?.takeIf { it > 0.0 } ?: 95_000.0)
+  val btcSlPct = 0.01 // 1.00% Stop Loss example distance
+  val btcSl =
+    when (previewDirection) {
+      com.example.domain.model.TradeDirection.LONG -> btcEntry * (1.0 - btcSlPct)
+      com.example.domain.model.TradeDirection.SHORT -> btcEntry * (1.0 + btcSlPct)
+    }
+
+  val exampleContract = remember {
+    com.example.domain.model.ContractSpec(
+      symbol = "BTCUSDT",
+      baseCoin = "BTC",
+      quoteCoin = "USDT",
+      minTradeNum = 0.001,
+      minTradeUSDT = 5.0,
+      sizeMultiplier = 0.001,
+      sizeMultiplierStr = "0.001",
+      pricePlace = 1,
+      volumePlace = 3,
+      takerFeeRate = 0.0006,
+      maxLever = 125,
+      symbolStatus = "normal",
+    )
+  }
+  val exampleTiers = remember {
+    listOf(
+      com.example.domain.model.RiskTier(
+        level = 1,
+        startUnit = 0.0,
+        endUnit = 150_000.0,
+        keepMarginRate = 0.004,
+        maxLever = 125,
+      )
+    )
+  }
+
+  val baseOutcome =
+    remember(btcEntry, btcSl) {
+      com.example.domain.math.QuickTradeCalculator.calculate(
+        com.example.domain.model.OrderCalculationRequest(
+          balance = 1_000.0,
+          riskPct = 2.0,
+          entryPrice = btcEntry,
+          stopLossPrice = btcSl,
+          contract = exampleContract,
+          riskTiers = exampleTiers,
+          safetyBuffer = com.example.domain.math.QuickTradeCalculator.DEFAULT_SAFETY_BUFFER,
+        )
+      )
+    }
+  val effectiveBuffer = com.example.domain.math.QuickTradeCalculator.effectiveSafetyBuffer(offsetPct)
+  val adjustedOutcome =
+    remember(btcEntry, btcSl, effectiveBuffer) {
+      com.example.domain.math.QuickTradeCalculator.calculate(
+        com.example.domain.model.OrderCalculationRequest(
+          balance = 1_000.0,
+          riskPct = 2.0,
+          entryPrice = btcEntry,
+          stopLossPrice = btcSl,
+          contract = exampleContract,
+          riskTiers = exampleTiers,
+          safetyBuffer = effectiveBuffer,
+        )
+      )
+    }
+
+  val baseRes = (baseOutcome as? com.example.domain.model.CalculationOutcome.Valid)?.result
+  val adjRes = (adjustedOutcome as? com.example.domain.model.CalculationOutcome.Valid)?.result
+  val offsetSign = if (offsetPct > 0.0001) "+" else ""
+  val offsetLabel = "$offsetSign${String.format(java.util.Locale.US, "%.2f", offsetPct)}%"
+  val effectivePct = effectiveBuffer * 100.0
+  val isTighter = offsetPct < -0.001
+  val accentColor =
+    when {
+      effectivePct < 0.15 -> tradingColors.shortAccent
+      isTighter -> tradingColors.longAccent
+      offsetPct > 0.001 -> tradingColors.consoleInfo
+      else -> MaterialTheme.colorScheme.primary
+    }
+
+  val cardShape = RoundedCornerShape(28.dp)
+  Surface(
+    color = tradingColors.cardElevated,
+    shape = cardShape,
+    modifier =
+      Modifier.fillMaxWidth()
+        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.28f), cardShape)
+        .testTag("settings_liquidation_distance_card"),
+  ) {
+    Column(
+      modifier = Modifier.fillMaxWidth().padding(16.dp),
+      verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      // Header + effective buffer badge
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+          Text(
+            text = "Distancia de Liquidación",
+            style = MaterialTheme.typography.titleLarge,
+          )
+          Text(
+            text = "Ajusta el margen extra entre SL y Liquidación (base 0.50%)",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+        Surface(
+          color = accentColor.copy(alpha = 0.15f),
+          shape = CircleShape,
+        ) {
+          Text(
+            text = "Buf ${String.format(java.util.Locale.US, "%.2f", effectivePct)}%",
+            fontFamily = JetBrainsMonoFontFamily,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            color = accentColor,
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+          )
+        }
+      }
+
+      // Hero offset readout + 48dp - / + steppers
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Row(
+          verticalAlignment = Alignment.Bottom,
+          horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+          Text(
+            text = offsetLabel,
+            fontFamily = com.example.ui.theme.PlusJakartaSansFontFamily,
+            fontWeight = FontWeight.Normal,
+            fontSize = 34.sp,
+            letterSpacing = (-1.0).sp,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.testTag("liq_offset_value_text"),
+          )
+          Text(
+            text =
+              when {
+                isTighter -> "más cerca"
+                offsetPct > 0.001 -> "más lejos"
+                else -> "base"
+              },
+            fontFamily = JetBrainsMonoFontFamily,
+            fontSize = 11.sp,
+            color = accentColor,
+            modifier = Modifier.padding(bottom = 7.dp),
+          )
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = CircleShape,
+            modifier =
+              Modifier.size(48.dp)
+                .clip(CircleShape)
+                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.28f), CircleShape)
+                .clickable { onOffsetChanged(offsetPct - 0.05) }
+                .testTag("liq_offset_minus_button"),
+          ) {
+            Box(contentAlignment = Alignment.Center) {
+              Text(
+                text = "−",
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface,
+              )
+            }
+          }
+          Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = CircleShape,
+            modifier =
+              Modifier.size(48.dp)
+                .clip(CircleShape)
+                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.28f), CircleShape)
+                .clickable { onOffsetChanged(offsetPct + 0.05) }
+                .testTag("liq_offset_plus_button"),
+          ) {
+            Box(contentAlignment = Alignment.Center) {
+              Text(
+                text = "+",
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface,
+              )
+            }
+          }
+        }
+      }
+
+      // Signature calibrated ruler slider (-0.50% to +2.00%)
+      com.example.ui.components.CalibratedRulerSlider(
+        value = offsetPct.toFloat(),
+        valueRange =
+          com.example.domain.math.QuickTradeCalculator.MIN_SAFETY_BUFFER_OFFSET_PCT.toFloat()..
+            com.example.domain.math.QuickTradeCalculator.MAX_SAFETY_BUFFER_OFFSET_PCT.toFloat(),
+        onValueChange = { onOffsetChanged(it.toDouble()) },
+        activeColor = accentColor,
+        zeroMarkerValue = 0f,
+        testTag = "liq_offset_slider",
+      )
+
+      // Preset chips + Reset
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        listOf(-0.40, -0.25, 0.0, 0.25, 0.50).forEach { preset ->
+          val isSel = kotlin.math.abs(offsetPct - preset) < 0.005
+          val label =
+            when {
+              preset == 0.0 -> "0%"
+              preset > 0.0 -> "+${String.format(java.util.Locale.US, "%.2f", preset)}%"
+              else -> "${String.format(java.util.Locale.US, "%.2f", preset)}%"
+            }
+          Surface(
+            color =
+              if (isSel) accentColor.copy(alpha = 0.18f)
+              else MaterialTheme.colorScheme.surface,
+            shape = CircleShape,
+            modifier =
+              Modifier.weight(1f)
+                .heightIn(min = 48.dp)
+                .clip(CircleShape)
+                .border(
+                  width = 1.dp,
+                  color =
+                    if (isSel) accentColor.copy(alpha = 0.7f)
+                    else MaterialTheme.colorScheme.outline.copy(alpha = 0.28f),
+                  shape = CircleShape,
+                )
+                .clickable { onOffsetChanged(preset) },
+          ) {
+            Box(contentAlignment = Alignment.Center) {
+              Text(
+                text = label,
+                fontFamily = JetBrainsMonoFontFamily,
+                fontSize = 9.5.sp,
+                fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                color = if (isSel) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+              )
+            }
+          }
+        }
+      }
+
+      if (effectivePct < 0.15) {
+        Text(
+          text = "Aviso: margen muy ajustado (< 0.15%). Un deslizamiento rápido en mercado podría acercar la liquidación al SL.",
+          style = MaterialTheme.typography.bodySmall,
+          color = tradingColors.shortAccent,
+          fontWeight = FontWeight.SemiBold,
+        )
+      }
+
+      // Live BTC Real-Price Example Box
+      Surface(
+        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(22.dp),
+        modifier =
+          Modifier.fillMaxWidth()
+            .border(
+              1.dp,
+              MaterialTheme.colorScheme.outline.copy(alpha = 0.24f),
+              RoundedCornerShape(22.dp),
+            )
+            .testTag("liq_btc_example_box"),
+      ) {
+        Column(
+          modifier = Modifier.fillMaxWidth().padding(14.dp),
+          verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = "Ejemplo real BTCUSDT",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+              )
+              Text(
+                text =
+                  "${if (isLiveBtc) "En vivo" else "Ref."} Entry $${com.example.domain.math.QuickTradeCalculator.formatPrice(btcEntry, 1)} · SL ${if (previewDirection == com.example.domain.model.TradeDirection.LONG) "-1%" else "+1%"} ($${com.example.domain.math.QuickTradeCalculator.formatPrice(btcSl, 1)})",
+                fontFamily = JetBrainsMonoFontFamily,
+                fontSize = 9.5.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+              com.example.domain.model.TradeDirection.entries.forEach { dir ->
+                val sel = dir == previewDirection
+                val dColor =
+                  if (dir == com.example.domain.model.TradeDirection.LONG) tradingColors.longAccent
+                  else tradingColors.shortAccent
+                Surface(
+                  color = if (sel) dColor.copy(alpha = 0.18f) else tradingColors.cardElevated,
+                  shape = CircleShape,
+                  modifier =
+                    Modifier.heightIn(min = 48.dp)
+                      .clip(CircleShape)
+                      .border(
+                        1.dp,
+                        if (sel) dColor else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
+                        CircleShape,
+                      )
+                      .clickable { previewDirection = dir },
+                ) {
+                  Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.padding(horizontal = 10.dp),
+                  ) {
+                    Text(
+                      text = dir.label,
+                      fontFamily = JetBrainsMonoFontFamily,
+                      fontSize = 9.5.sp,
+                      fontWeight = FontWeight.Bold,
+                      color = if (sel) dColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                  }
+                }
+              }
+            }
+          }
+
+          if (baseRes != null && adjRes != null) {
+            val baseDist = kotlin.math.abs(btcSl - baseRes.liquidationPrice)
+            val baseDistPct = (baseDist / btcEntry) * 100.0
+            val adjDist = kotlin.math.abs(btcSl - adjRes.liquidationPrice)
+            val adjDistPct = (adjDist / btcEntry) * 100.0
+
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              // Base card
+              Surface(
+                color = tradingColors.cardElevated,
+                shape = RoundedCornerShape(18.dp),
+                modifier =
+                  Modifier.weight(1f)
+                    .border(
+                      1.dp,
+                      MaterialTheme.colorScheme.outline.copy(alpha = 0.22f),
+                      RoundedCornerShape(18.dp),
+                    ),
+              ) {
+                Column(
+                  modifier = Modifier.padding(11.dp),
+                  verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                  Text(
+                    text = "Base (0.50%)",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                  Text(
+                    text = "${baseRes.leverage}x",
+                    fontFamily = com.example.ui.theme.PlusJakartaSansFontFamily,
+                    fontSize = 22.sp,
+                    color = MaterialTheme.colorScheme.onSurface,
+                  )
+                  Text(
+                    text = "Liq $${com.example.domain.math.QuickTradeCalculator.formatPrice(baseRes.liquidationPrice, 1)}",
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                  Text(
+                    text = "SL→Liq ${String.format(java.util.Locale.US, "%.2f", baseDistPct)}% ($${com.example.domain.math.QuickTradeCalculator.formatPrice(baseDist, 0)})",
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontSize = 9.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                }
+              }
+
+              // Adjusted card
+              Surface(
+                color =
+                  if (isTighter) tradingColors.longAccent.copy(alpha = 0.14f)
+                  else tradingColors.cardElevated,
+                shape = RoundedCornerShape(18.dp),
+                modifier =
+                  Modifier.weight(1f)
+                    .border(
+                      1.dp,
+                      accentColor.copy(alpha = 0.55f),
+                      RoundedCornerShape(18.dp),
+                    ),
+              ) {
+                Column(
+                  modifier = Modifier.padding(11.dp),
+                  verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                  Text(
+                    text = "Ajustado ($offsetLabel)",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = accentColor,
+                  )
+                  val levDiff = adjRes.leverage - baseRes.leverage
+                  Row(
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                  ) {
+                    Text(
+                      text = "${adjRes.leverage}x",
+                      fontFamily = com.example.ui.theme.PlusJakartaSansFontFamily,
+                      fontSize = 22.sp,
+                      color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    if (levDiff != 0) {
+                      Text(
+                        text = "${if (levDiff > 0) "+" else ""}${levDiff}x",
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = accentColor,
+                        modifier = Modifier.padding(bottom = 3.dp),
+                      )
+                    }
+                  }
+                  Text(
+                    text = "Liq $${com.example.domain.math.QuickTradeCalculator.formatPrice(adjRes.liquidationPrice, 1)}",
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = accentColor,
+                  )
+                  Text(
+                    text = "SL→Liq ${String.format(java.util.Locale.US, "%.2f", adjDistPct)}% ($${com.example.domain.math.QuickTradeCalculator.formatPrice(adjDist, 0)})",
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontSize = 9.sp,
+                    color = accentColor,
+                  )
+                }
+              }
+            }
+
+            com.example.ui.components.ComparisonLiquidationTrack(
+              direction = previewDirection,
+              entryPrice = btcEntry,
+              stopLossPrice = btcSl,
+              baseLiqPrice = baseRes.liquidationPrice,
+              adjustedLiqPrice = adjRes.liquidationPrice,
+            )
+          }
+        }
+      }
+
+      statusMessage?.let { msg ->
+        Text(
+          text = msg,
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.primary,
+          fontWeight = FontWeight.SemiBold,
+        )
+      }
+
+      OutlinedButton(
+        onClick = onReset,
+        shape = CircleShape,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("liq_offset_reset_button"),
+      ) {
+        Text(
+          text = "Restablecer distancia original (0% · Buffer 0.50%)",
+          style = MaterialTheme.typography.labelLarge,
         )
       }
     }
