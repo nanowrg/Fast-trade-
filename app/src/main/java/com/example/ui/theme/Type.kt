@@ -8,70 +8,92 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.example.R
 
+// SF Pro–inspired geometric sans (bundled locally via Inter) for crisp iOS-like legibility & Dynamic Type scaling
+val InterFontFamily = FontFamily(Font(R.font.inter, FontWeight.Normal))
 val SpaceGroteskFontFamily = FontFamily(Font(R.font.space_grotesk, FontWeight.Bold))
-val PlusJakartaSansFontFamily = FontFamily(Font(R.font.plus_jakarta_sans, FontWeight.Medium))
+val PlusJakartaSansFontFamily = InterFontFamily
 val JetBrainsMonoFontFamily = FontFamily(Font(R.font.jetbrains_mono, FontWeight.Normal))
 
 val QuickTradeTypography =
   Typography(
+    displayLarge =
+      TextStyle(
+        fontFamily = InterFontFamily,
+        fontWeight = FontWeight.Light,
+        fontSize = 44.sp,
+        lineHeight = 48.sp,
+        letterSpacing = (-1.4).sp,
+      ),
     displaySmall =
       TextStyle(
-        fontFamily = SpaceGroteskFontFamily,
-        fontWeight = FontWeight.Bold,
+        fontFamily = InterFontFamily,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 28.sp,
         lineHeight = 34.sp,
-        letterSpacing = (-0.5).sp,
+        letterSpacing = (-0.7).sp,
       ),
     headlineMedium =
       TextStyle(
-        fontFamily = SpaceGroteskFontFamily,
-        fontWeight = FontWeight.Bold,
+        fontFamily = InterFontFamily,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 22.sp,
         lineHeight = 28.sp,
-        letterSpacing = (-0.25).sp,
+        letterSpacing = (-0.45).sp,
       ),
     titleLarge =
       TextStyle(
-        fontFamily = SpaceGroteskFontFamily,
-        fontWeight = FontWeight.Bold,
+        fontFamily = InterFontFamily,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 18.sp,
         lineHeight = 24.sp,
+        letterSpacing = (-0.3).sp,
       ),
     titleMedium =
       TextStyle(
-        fontFamily = PlusJakartaSansFontFamily,
+        fontFamily = InterFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 15.sp,
         lineHeight = 20.sp,
+        letterSpacing = (-0.18).sp,
       ),
     bodyLarge =
       TextStyle(
-        fontFamily = PlusJakartaSansFontFamily,
+        fontFamily = InterFontFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 15.sp,
-        lineHeight = 20.sp,
+        lineHeight = 21.sp,
+        letterSpacing = (-0.1).sp,
       ),
     bodyMedium =
       TextStyle(
-        fontFamily = PlusJakartaSansFontFamily,
+        fontFamily = InterFontFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 13.sp,
         lineHeight = 18.sp,
+        letterSpacing = (-0.05).sp,
+      ),
+    bodySmall =
+      TextStyle(
+        fontFamily = InterFontFamily,
+        fontWeight = FontWeight.Normal,
+        fontSize = 11.5.sp,
+        lineHeight = 16.sp,
       ),
     labelLarge =
       TextStyle(
-        fontFamily = PlusJakartaSansFontFamily,
-        fontWeight = FontWeight.Bold,
+        fontFamily = InterFontFamily,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 14.sp,
         lineHeight = 18.sp,
-        letterSpacing = 0.1.sp,
+        letterSpacing = (-0.08).sp,
       ),
     labelMedium =
       TextStyle(
-        fontFamily = PlusJakartaSansFontFamily,
-        fontWeight = FontWeight.SemiBold,
+        fontFamily = InterFontFamily,
+        fontWeight = FontWeight.Medium,
         fontSize = 12.sp,
         lineHeight = 16.sp,
+        letterSpacing = (-0.02).sp,
       ),
     labelSmall =
       TextStyle(

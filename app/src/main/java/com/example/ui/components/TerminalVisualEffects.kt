@@ -79,13 +79,13 @@ fun Modifier.terminalAmbientGlow(
  */
 fun Modifier.pressScale(
   interactionSource: MutableInteractionSource,
-  pressedScale: Float = 0.965f,
+  pressedScale: Float = 0.955f,
 ): Modifier = composed {
   val isPressed by interactionSource.collectIsPressedAsState()
   val scale by
     animateFloatAsState(
       targetValue = if (isPressed) pressedScale else 1f,
-      animationSpec = spring(stiffness = Spring.StiffnessMedium),
+      animationSpec = LiquidSpringSpecs.ElasticPress,
       label = "press_scale",
     )
   this.graphicsLayer {
@@ -105,7 +105,7 @@ fun PulsingStatusDot(
   modifier: Modifier = Modifier,
 ) {
   Box(
-    modifier = modifier.size(dotSize * 2.1f),
+    modifier = modifier.size(dotSize * 2.3f),
     contentAlignment = Alignment.Center,
   ) {
     if (isActive) {
@@ -113,24 +113,46 @@ fun PulsingStatusDot(
       val haloScale by
         transition.animateFloat(
           initialValue = 1.0f,
-          targetValue = 1.9f,
+          targetValue = 2.15f,
           animationSpec =
             infiniteRepeatable(
-              animation = tween(durationMillis = 1350, easing = FastOutSlowInEasing),
+              animation = tween(durationMillis = 1500, easing = FastOutSlowInEasing),
               repeatMode = RepeatMode.Restart,
             ),
           label = "halo_scale",
         )
       val haloAlpha by
         transition.animateFloat(
-          initialValue = 0.52f,
+          initialValue = 0.54f,
           targetValue = 0.0f,
           animationSpec =
             infiniteRepeatable(
-              animation = tween(durationMillis = 1350, easing = FastOutSlowInEasing),
+              animation = tween(durationMillis = 1500, easing = FastOutSlowInEasing),
               repeatMode = RepeatMode.Restart,
             ),
           label = "halo_alpha",
+        )
+      val echoScale by
+        transition.animateFloat(
+          initialValue = 1.0f,
+          targetValue = 1.65f,
+          animationSpec =
+            infiniteRepeatable(
+              animation = tween(durationMillis = 1500, delayMillis = 280, easing = FastOutSlowInEasing),
+              repeatMode = RepeatMode.Restart,
+            ),
+          label = "echo_scale",
+        )
+      val echoAlpha by
+        transition.animateFloat(
+          initialValue = 0.36f,
+          targetValue = 0.0f,
+          animationSpec =
+            infiniteRepeatable(
+              animation = tween(durationMillis = 1500, delayMillis = 280, easing = FastOutSlowInEasing),
+              repeatMode = RepeatMode.Restart,
+            ),
+          label = "echo_alpha",
         )
       Box(
         modifier =
@@ -139,6 +161,17 @@ fun PulsingStatusDot(
               scaleX = haloScale
               scaleY = haloScale
               alpha = haloAlpha
+            }
+            .clip(CircleShape)
+            .background(color)
+      )
+      Box(
+        modifier =
+          Modifier.size(dotSize)
+            .graphicsLayer {
+              scaleX = echoScale
+              scaleY = echoScale
+              alpha = echoAlpha
             }
             .clip(CircleShape)
             .background(color)

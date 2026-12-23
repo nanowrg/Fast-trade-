@@ -75,6 +75,8 @@ import com.example.ui.components.HighlightStatCard
 import com.example.ui.components.OdometerText
 import com.example.ui.components.PositionLevelChart
 import com.example.ui.components.PulsingStatusDot
+import com.example.ui.components.liquidGlassSurface
+import com.example.ui.components.pulsingGlowBorder
 import com.example.ui.components.rememberBreathingBorderColor
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalTradingColors
@@ -202,16 +204,10 @@ fun OperationsTabView(
         modifier = Modifier.fillMaxWidth().testTag("multi_position_summary_pills"),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        Surface(
-          color = MaterialTheme.colorScheme.surfaceContainer,
-          shape = CircleShape,
+        Box(
           modifier =
             Modifier.weight(1f)
-              .border(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f),
-                shape = CircleShape,
-              ),
+              .liquidGlassSurface(shape = CircleShape, elevated = true),
         ) {
           Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -235,15 +231,14 @@ fun OperationsTabView(
           }
         }
 
-        Surface(
-          color = netColor.copy(alpha = 0.10f),
-          shape = CircleShape,
+        Box(
           modifier =
             Modifier.weight(1f)
-              .border(
-                width = 1.dp,
-                color = netColor.copy(alpha = 0.30f),
+              .liquidGlassSurface(
                 shape = CircleShape,
+                tintColor = netColor,
+                tintAlpha = 0.14f,
+                specularAccent = netColor,
               ),
         ) {
           Row(
@@ -271,16 +266,10 @@ fun OperationsTabView(
     }
 
     if (positions.isEmpty() && pendingOrders.isEmpty()) {
-      Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = RoundedCornerShape(28.dp),
+      Box(
         modifier =
           Modifier.fillMaxWidth()
-            .border(
-              width = 1.dp,
-              color = MaterialTheme.colorScheme.outline.copy(alpha = 0.28f),
-              shape = RoundedCornerShape(28.dp),
-            ),
+            .liquidGlassSurface(shape = RoundedCornerShape(28.dp)),
       ) {
         Column(
           modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 36.dp),
@@ -427,25 +416,28 @@ fun OpenPositionCard(
     if (exchange == ExchangeId.BITGET && position.isBreakEvenExchangeNative) "BE" else "PE"
   val cardShape = RoundedCornerShape(28.dp)
 
-  Surface(
-    color = tradingColors.cardElevated,
-    shape = cardShape,
+  Box(
     modifier =
       Modifier.fillMaxWidth()
-        .clip(cardShape)
-        .border(
-          width = 1.dp,
-          color =
-            if (analytics.isSlProtected) tradingColors.longAccent.copy(alpha = 0.36f)
-            else MaterialTheme.colorScheme.outline.copy(alpha = 0.22f),
+        .liquidGlassSurface(
           shape = cardShape,
+          specularAccent = if (analytics.isSlProtected) tradingColors.longAccent else pnlColor,
         )
-        // Subtle 2dp vertical PnL state strip along the left edge
+        .pulsingGlowBorder(
+          color = pnlColor,
+          cornerRadius = 28.dp,
+          isActive = true,
+          strokeWidth = 1.2.dp,
+          minAlpha = 0.10f,
+          maxAlpha = 0.38f,
+          durationMs = 2200,
+        )
+        // Subtle 2.5dp vertical PnL state strip along the left edge
         .drawBehind {
           drawRect(
             color = pnlColor,
             topLeft = Offset.Zero,
-            size = Size(2.dp.toPx(), size.height),
+            size = Size(2.5.dp.toPx(), size.height),
           )
         }
         .testTag("open_position_card_${position.symbol}"),
@@ -808,15 +800,15 @@ fun PendingOrderCard(
         "$sign${String.format(Locale.US, "%.2f", pctDiff)}% del mercado"
       }
 
-  Surface(
-    color = tradingColors.cardElevated,
-    shape = RoundedCornerShape(28.dp),
+  Box(
     modifier =
       Modifier.fillMaxWidth()
-        .border(
-          width = 1.4.dp,
-          color = breathingBorder,
+        .liquidGlassSurface(
           shape = RoundedCornerShape(28.dp),
+          tintColor = pendingColor,
+          tintAlpha = 0.08f,
+          specularAccent = breathingBorder,
+          borderWidth = 1.4.dp,
         )
         .testTag("pending_order_card_${order.orderId}"),
   ) {

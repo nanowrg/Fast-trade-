@@ -90,7 +90,12 @@ import com.example.R
 import com.example.domain.model.AppIconStyle
 import com.example.domain.model.ExchangeId
 import com.example.ui.components.ExchangeBrandEmblem
+import com.example.ui.components.LiquidGlassAmbientBackdrop
+import com.example.ui.components.PulsingStatusDot
 import com.example.ui.components.exchangeBrandColor
+import com.example.ui.components.liquidGlassSurface
+import com.example.ui.components.pulsingGlowBorder
+import com.example.ui.components.springPress
 import com.example.ui.components.terminalAmbientGlow
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalTradingColors
@@ -137,6 +142,10 @@ fun SettingsScreen(
     containerColor = MaterialTheme.colorScheme.background,
     contentWindowInsets = WindowInsets.safeDrawing.exclude(WindowInsets.ime),
   ) { innerPadding ->
+    LiquidGlassAmbientBackdrop(
+      primaryAccent = MaterialTheme.colorScheme.primary,
+      secondaryAccent = exchangeBrandColor(uiState.selectedExchange, uiState.selectedTheme.isLight),
+    ) {
     Box(
       modifier =
         Modifier.fillMaxSize()
@@ -164,25 +173,28 @@ fun SettingsScreen(
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-          Surface(
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            shape = CircleShape,
+          val backInteraction = remember { MutableInteractionSource() }
+          Box(
+            contentAlignment = Alignment.Center,
             modifier =
               Modifier.size(48.dp)
-                .clip(CircleShape)
-                .clickable {
+                .springPress(backInteraction)
+                .liquidGlassSurface(shape = CircleShape, elevated = true)
+                .clickable(
+                  interactionSource = backInteraction,
+                  indication = null,
+                ) {
                   focusManager.clearFocus()
+                  haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                   onBack()
                 }
                 .testTag("settings_back_button"),
           ) {
-            Box(contentAlignment = Alignment.Center) {
-              Icon(
-                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                contentDescription = "Volver",
-                tint = MaterialTheme.colorScheme.onSurface,
-              )
-            }
+            Icon(
+              imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+              contentDescription = "Volver",
+              tint = MaterialTheme.colorScheme.onSurface,
+            )
           }
           Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -199,12 +211,10 @@ fun SettingsScreen(
         }
 
         // Section 1: Active Exchange Selector
-        Surface(
-          color = tradingColors.cardElevated,
-          shape = RoundedCornerShape(28.dp),
+        Box(
           modifier =
             Modifier.fillMaxWidth()
-              .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.28f), RoundedCornerShape(28.dp)),
+              .liquidGlassSurface(shape = RoundedCornerShape(28.dp)),
         ) {
           Column(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -283,15 +293,16 @@ fun SettingsScreen(
         ) { activeExchange ->
           when (activeExchange) {
             ExchangeId.BITGET -> {
-              Surface(
-                color = tradingColors.cardElevated,
-                shape = RoundedCornerShape(28.dp),
+              Box(
                 modifier =
                   Modifier.fillMaxWidth()
-                    .border(
-                      1.dp,
-                      MaterialTheme.colorScheme.outline.copy(alpha = 0.28f),
-                      RoundedCornerShape(28.dp),
+                    .liquidGlassSurface(
+                      shape = RoundedCornerShape(28.dp),
+                      specularAccent =
+                        if (uiState.selectedExchange == ExchangeId.BITGET && uiState.accountSyncError != null)
+                          tradingColors.shortAccent
+                        else if (uiState.hasBitgetCredentials) tradingColors.longAccent
+                        else null,
                     ),
               ) {
                 Column(
@@ -402,15 +413,16 @@ fun SettingsScreen(
               }
             }
             ExchangeId.BITUNIX -> {
-              Surface(
-                color = tradingColors.cardElevated,
-                shape = RoundedCornerShape(28.dp),
+              Box(
                 modifier =
                   Modifier.fillMaxWidth()
-                    .border(
-                      1.dp,
-                      MaterialTheme.colorScheme.outline.copy(alpha = 0.28f),
-                      RoundedCornerShape(28.dp),
+                    .liquidGlassSurface(
+                      shape = RoundedCornerShape(28.dp),
+                      specularAccent =
+                        if (uiState.selectedExchange == ExchangeId.BITUNIX && uiState.accountSyncError != null)
+                          tradingColors.shortAccent
+                        else if (uiState.hasBitunixCredentials) tradingColors.longAccent
+                        else null,
                     ),
               ) {
                 Column(
@@ -497,16 +509,10 @@ fun SettingsScreen(
         }
 
         // Section 3: Trade Alerts (Position Open & Stop Loss Close)
-        Surface(
-          color = tradingColors.cardElevated,
-          shape = RoundedCornerShape(28.dp),
+        Box(
           modifier =
             Modifier.fillMaxWidth()
-              .border(
-                1.dp,
-                MaterialTheme.colorScheme.outline.copy(alpha = 0.28f),
-                RoundedCornerShape(28.dp),
-              ),
+              .liquidGlassSurface(shape = RoundedCornerShape(28.dp)),
         ) {
           Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
@@ -545,16 +551,10 @@ fun SettingsScreen(
         }
 
         // Section 3b: Continuous 24/7 Background Equity Curve Sync
-        Surface(
-          color = tradingColors.cardElevated,
-          shape = RoundedCornerShape(28.dp),
+        Box(
           modifier =
             Modifier.fillMaxWidth()
-              .border(
-                1.dp,
-                MaterialTheme.colorScheme.outline.copy(alpha = 0.28f),
-                RoundedCornerShape(28.dp),
-              ),
+              .liquidGlassSurface(shape = RoundedCornerShape(28.dp)),
         ) {
           Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
@@ -593,16 +593,10 @@ fun SettingsScreen(
         }
 
         // Section 3c: Configurable 3 quick % Riesgo options
-        Surface(
-          color = tradingColors.cardElevated,
-          shape = RoundedCornerShape(28.dp),
+        Box(
           modifier =
             Modifier.fillMaxWidth()
-              .border(
-                1.dp,
-                MaterialTheme.colorScheme.outline.copy(alpha = 0.28f),
-                RoundedCornerShape(28.dp),
-              ),
+              .liquidGlassSurface(shape = RoundedCornerShape(28.dp)),
         ) {
           Column(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -739,16 +733,10 @@ fun SettingsScreen(
         )
 
         // Section 4: App Launcher Icon Style (Bitget × Bitunix Fusion)
-        Surface(
-          color = tradingColors.cardElevated,
-          shape = RoundedCornerShape(28.dp),
+        Box(
           modifier =
             Modifier.fillMaxWidth()
-              .border(
-                1.dp,
-                MaterialTheme.colorScheme.outline.copy(alpha = 0.28f),
-                RoundedCornerShape(28.dp),
-              ),
+              .liquidGlassSurface(shape = RoundedCornerShape(28.dp)),
         ) {
           Column(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -823,16 +811,10 @@ fun SettingsScreen(
         }
 
         // Section 5: 18 Terminal Themes
-        Surface(
-          color = tradingColors.cardElevated,
-          shape = RoundedCornerShape(28.dp),
+        Box(
           modifier =
             Modifier.fillMaxWidth()
-              .border(
-                1.dp,
-                MaterialTheme.colorScheme.outline.copy(alpha = 0.28f),
-                RoundedCornerShape(28.dp),
-              ),
+              .liquidGlassSurface(shape = RoundedCornerShape(28.dp)),
         ) {
           Column(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -890,6 +872,7 @@ fun SettingsScreen(
         Spacer(modifier = Modifier.height(12.dp))
       }
     }
+    }
   }
 }
 
@@ -942,16 +925,13 @@ private fun CredentialCardHeader(
       Row(
         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
       ) {
-        if (isActive && !hasError) {
-          Icon(
-            imageVector = Icons.Rounded.CheckCircle,
-            contentDescription = null,
-            tint = statusColor,
-            modifier = Modifier.size(13.dp),
-          )
-        }
+        PulsingStatusDot(
+          color = statusColor,
+          isActive = isActive || hasError,
+          dotSize = 4.5.dp,
+        )
         Text(
           text = statusLabel,
           fontFamily = JetBrainsMonoFontFamily,
@@ -1280,12 +1260,21 @@ private fun LiquidationDistanceSettingsCard(
     }
 
   val cardShape = RoundedCornerShape(28.dp)
-  Surface(
-    color = tradingColors.cardElevated,
-    shape = cardShape,
+  Box(
     modifier =
       Modifier.fillMaxWidth()
-        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.28f), cardShape)
+        .liquidGlassSurface(
+          shape = cardShape,
+          specularAccent = accentColor,
+        )
+        .pulsingGlowBorder(
+          color = accentColor,
+          cornerRadius = 28.dp,
+          isActive = effectivePct < 0.15,
+          minAlpha = 0.18f,
+          maxAlpha = 0.65f,
+          durationMs = 1500,
+        )
         .testTag("settings_liquidation_distance_card"),
   ) {
     Column(

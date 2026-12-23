@@ -114,16 +114,23 @@ import com.example.domain.model.OpenPosition
 import com.example.domain.model.OrderCalculationResult
 import com.example.domain.model.PendingOrder
 import com.example.domain.model.TradeDirection
+import androidx.compose.foundation.layout.navigationBarsPadding
 import com.example.ui.components.AccountEquityCurveCard
 import com.example.ui.components.ExchangeBrandEmblem
+import com.example.ui.components.LiquidGlassAmbientBackdrop
 import com.example.ui.components.OdometerText
 import com.example.ui.components.PulsingStatusDot
 import com.example.ui.components.SafetyDistanceBar
 import com.example.ui.components.exchangeBrandColor
+import com.example.ui.components.liquidGlassSurface
+import com.example.ui.components.liquidShimmerSweep
 import com.example.ui.components.pressScale
+import com.example.ui.components.pulsingGlowBorder
 import com.example.ui.components.rememberBreathingBorderColor
+import com.example.ui.components.springPress
 import com.example.ui.components.terminalAmbientGlow
 import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.LocalLiquidGlassPalette
 import com.example.ui.theme.LocalTradingColors
 import com.example.ui.viewmodel.InlineTradeStatus
 import com.example.ui.viewmodel.MainTab
@@ -192,107 +199,122 @@ fun QuickTradeScreen(
     contentWindowInsets = WindowInsets.safeDrawing.exclude(WindowInsets.ime),
     bottomBar = {
       if (!isImeVisible) {
-        Surface(
-          color = MaterialTheme.colorScheme.surfaceContainer,
-          modifier = Modifier.fillMaxWidth(),
+        Box(
+          modifier =
+            Modifier.fillMaxWidth()
+              .navigationBarsPadding()
+              .padding(horizontal = 18.dp, vertical = 10.dp),
+          contentAlignment = Alignment.Center,
         ) {
-          Column(modifier = Modifier.fillMaxWidth()) {
-            Box(
-              modifier =
-                Modifier.fillMaxWidth()
-                  .height(1.dp)
-                  .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
-            )
+          Box(
+            modifier =
+              Modifier.widthIn(max = 460.dp)
+                .fillMaxWidth()
+                .liquidGlassSurface(shape = CircleShape, elevated = true)
+          ) {
             NavigationBar(
-              containerColor = MaterialTheme.colorScheme.surfaceContainer,
+              containerColor = androidx.compose.ui.graphics.Color.Transparent,
               tonalElevation = 0.dp,
-              windowInsets = WindowInsets.navigationBars,
+              windowInsets = WindowInsets(0, 0, 0, 0),
+              modifier = Modifier.height(66.dp),
             ) {
-          NavigationBarItem(
-            selected = uiState.activeTab == MainTab.TRADE,
-            onClick = {
-              focusManager.clearFocus()
-              onSelectTab(MainTab.TRADE)
-            },
-          icon = {
-            Icon(
-              imageVector = Icons.Rounded.CandlestickChart,
-              contentDescription = stringResource(R.string.tab_trade),
-            )
-          },
-          label = { Text(stringResource(R.string.tab_trade)) },
-          colors =
-            NavigationBarItemDefaults.colors(
-              selectedIconColor = MaterialTheme.colorScheme.primary,
-              selectedTextColor = MaterialTheme.colorScheme.primary,
-              indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-            ),
-          modifier = Modifier.testTag("nav_tab_trade"),
-        )
+              NavigationBarItem(
+                selected = uiState.activeTab == MainTab.TRADE,
+                onClick = {
+                  focusManager.clearFocus()
+                  haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                  onSelectTab(MainTab.TRADE)
+                },
+                icon = {
+                  Icon(
+                    imageVector = Icons.Rounded.CandlestickChart,
+                    contentDescription = stringResource(R.string.tab_trade),
+                  )
+                },
+                label = { Text(stringResource(R.string.tab_trade)) },
+                colors =
+                  NavigationBarItemDefaults.colors(
+                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                    indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
+                  ),
+                modifier = Modifier.testTag("nav_tab_trade"),
+              )
 
-        val totalOpsCount = uiState.openPositions.size + uiState.pendingOrders.size
-        val badgeColor =
-          when {
-            hasOpenPositions ->
-              if (uiState.totalUnrealizedPnl >= 0.0) tradingColors.longAccent
-              else tradingColors.shortAccent
-            hasPendingOrders -> tradingColors.consoleWarn
-            else -> MaterialTheme.colorScheme.primaryContainer
-          }
-        val badgeTextColor =
-          if (hasOpenPositions || hasPendingOrders) MaterialTheme.colorScheme.surface
-          else MaterialTheme.colorScheme.onPrimaryContainer
+              val totalOpsCount = uiState.openPositions.size + uiState.pendingOrders.size
+              val badgeColor =
+                when {
+                  hasOpenPositions ->
+                    if (uiState.totalUnrealizedPnl >= 0.0) tradingColors.longAccent
+                    else tradingColors.shortAccent
+                  hasPendingOrders -> tradingColors.consoleWarn
+                  else -> MaterialTheme.colorScheme.primaryContainer
+                }
+              val badgeTextColor =
+                if (hasOpenPositions || hasPendingOrders) MaterialTheme.colorScheme.surface
+                else MaterialTheme.colorScheme.onPrimaryContainer
 
-        NavigationBarItem(
-          selected = uiState.activeTab == MainTab.OPERATIONS,
-          onClick = {
-            focusManager.clearFocus()
-            onSelectTab(MainTab.OPERATIONS)
-          },
-          icon = {
-            BadgedBox(
-              badge = {
-                if (totalOpsCount > 0) {
-                  Badge(
-                    containerColor = badgeColor,
-                    contentColor = badgeTextColor,
+              NavigationBarItem(
+                selected = uiState.activeTab == MainTab.OPERATIONS,
+                onClick = {
+                  focusManager.clearFocus()
+                  haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                  onSelectTab(MainTab.OPERATIONS)
+                },
+                icon = {
+                  BadgedBox(
+                    badge = {
+                      if (totalOpsCount > 0) {
+                        Badge(
+                          containerColor = badgeColor,
+                          contentColor = badgeTextColor,
+                        ) {
+                          Text(
+                            text = "$totalOpsCount",
+                            fontFamily = JetBrainsMonoFontFamily,
+                            fontWeight = FontWeight.Bold,
+                          )
+                        }
+                      }
+                    }
                   ) {
-                    Text(
-                      text = "$totalOpsCount",
-                      fontFamily = JetBrainsMonoFontFamily,
-                      fontWeight = FontWeight.Bold,
+                    Icon(
+                      imageVector = Icons.AutoMirrored.Rounded.TrendingUp,
+                      contentDescription = stringResource(R.string.tab_operations),
                     )
                   }
-                }
-              }
-            ) {
-              Icon(
-                imageVector = Icons.AutoMirrored.Rounded.TrendingUp,
-                contentDescription = stringResource(R.string.tab_operations),
+                },
+                label = { Text(stringResource(R.string.tab_operations)) },
+                colors =
+                  NavigationBarItemDefaults.colors(
+                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                    indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
+                  ),
+                modifier = Modifier.testTag("nav_tab_operations"),
               )
-            }
-          },
-          label = { Text(stringResource(R.string.tab_operations)) },
-          colors =
-            NavigationBarItemDefaults.colors(
-              selectedIconColor = MaterialTheme.colorScheme.primary,
-              selectedTextColor = MaterialTheme.colorScheme.primary,
-              indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-            ),
-          modifier = Modifier.testTag("nav_tab_operations"),
-        )
             }
           }
         }
       }
     },
   ) { innerPadding ->
-    Box(
-      modifier =
-        Modifier.fillMaxSize()
-          .terminalAmbientGlow(MaterialTheme.colorScheme.primary)
-          .padding(innerPadding)
-          .imePadding()
+    LiquidGlassAmbientBackdrop(
+      primaryAccent = MaterialTheme.colorScheme.primary,
+      secondaryAccent =
+        if (uiState.openPositions.isNotEmpty()) {
+          if (uiState.totalUnrealizedPnl >= 0.0) tradingColors.longAccent
+          else tradingColors.shortAccent
+        } else {
+          exchangeBrandColor(uiState.selectedExchange, uiState.selectedTheme.isLight)
+        },
+    ) {
+      Box(
+        modifier =
+          Modifier.fillMaxSize()
+            .terminalAmbientGlow(MaterialTheme.colorScheme.primary)
+            .padding(innerPadding)
+            .imePadding()
           .clickable(
             interactionSource = backgroundInteraction,
             indication = null,
@@ -425,6 +447,7 @@ fun QuickTradeScreen(
                 ActionPillRow(
                   isCalculating = uiState.isCalculating,
                   isExecuting = uiState.isExecuting,
+                  hasValidCalculation = uiState.calculationResult != null,
                   onCalculateClicked = {
                     focusManager.clearFocus()
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -597,6 +620,7 @@ fun QuickTradeScreen(
         }
       }
     }
+    }
   }
 
   if (uiState.isPairSheetVisible) {
@@ -643,15 +667,24 @@ private fun FloatingTradeAlertBanner(
   val accent = if (banner.isStopLoss) tradingColors.shortAccent else tradingColors.longAccent
   val icon = if (banner.isStopLoss) Icons.Rounded.WarningAmber else Icons.Rounded.NotificationsActive
 
-  Surface(
-    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-    shape = RoundedCornerShape(20.dp),
-    tonalElevation = 6.dp,
-    shadowElevation = 6.dp,
+  Box(
     modifier =
       Modifier.widthIn(max = 580.dp)
         .fillMaxWidth()
-        .border(1.5.dp, accent.copy(alpha = 0.7f), RoundedCornerShape(20.dp))
+        .liquidGlassSurface(
+          shape = RoundedCornerShape(24.dp),
+          tintColor = accent,
+          tintAlpha = 0.22f,
+          specularAccent = accent,
+          elevated = true,
+        )
+        .pulsingGlowBorder(
+          color = accent,
+          cornerRadius = 24.dp,
+          isActive = true,
+          minAlpha = 0.25f,
+          maxAlpha = 0.78f,
+        )
         .testTag("trade_alert_banner"),
   ) {
     Row(
@@ -837,10 +870,17 @@ private fun QuickTradeHeader(
           label = "balance_pill_bg",
         )
 
-      Surface(
-        color = balanceBg,
-        shape = CircleShape,
-        modifier = Modifier.heightIn(min = 48.dp).testTag("live_balance_pill"),
+      Box(
+        modifier =
+          Modifier.heightIn(min = 48.dp)
+            .liquidGlassSurface(
+              shape = CircleShape,
+              tintColor = if (hasOpen) pnlColor else null,
+              tintAlpha = if (hasOpen) 0.16f else 0f,
+              specularAccent = if (hasOpen) pnlColor else null,
+              elevated = true,
+            )
+            .testTag("live_balance_pill"),
       ) {
         Row(
           modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
@@ -908,22 +948,31 @@ private fun QuickTradeHeader(
         }
       }
 
-      Surface(
-        color = MaterialTheme.colorScheme.primaryContainer,
-        shape = CircleShape,
+      val settingsInteraction = remember { MutableInteractionSource() }
+      Box(
+        contentAlignment = Alignment.Center,
         modifier =
           Modifier.size(48.dp)
-            .clip(CircleShape)
-            .clickable(onClick = onOpenSettings)
+            .springPress(settingsInteraction)
+            .liquidGlassSurface(
+              shape = CircleShape,
+              tintColor = MaterialTheme.colorScheme.primary,
+              tintAlpha = 0.22f,
+              specularAccent = MaterialTheme.colorScheme.primary,
+              elevated = true,
+            )
+            .clickable(
+              interactionSource = settingsInteraction,
+              indication = null,
+              onClick = onOpenSettings,
+            )
             .testTag("settings_button"),
       ) {
-        Box(contentAlignment = Alignment.Center) {
-          Icon(
-            imageVector = Icons.Rounded.Settings,
-            contentDescription = stringResource(R.string.settings_title),
-            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-          )
-        }
+        Icon(
+          imageVector = Icons.Rounded.Settings,
+          contentDescription = stringResource(R.string.settings_title),
+          tint = MaterialTheme.colorScheme.primary,
+        )
       }
     }
   }
@@ -1000,38 +1049,61 @@ private fun PairAndTickerCard(
     horizontalArrangement = Arrangement.spacedBy(10.dp),
   ) {
     // Left Highlight Squircle Card: Pair selector + Live price + 24h delta + favorite star
+    val glass = LocalLiquidGlassPalette.current
+    val pairInteraction = remember { MutableInteractionSource() }
     val leftBgBrush =
-      remember(is24hPositive, tradingColors.cardElevated) {
+      remember(is24hPositive, glass.isLight, glass.fillTop, glass.fillBottom) {
         if (is24hPositive) {
           androidx.compose.ui.graphics.Brush.verticalGradient(
             colors = listOf(
-              androidx.compose.ui.graphics.Color(0xFF7BE476),
+              androidx.compose.ui.graphics.Color(0xFF83EA7E),
               androidx.compose.ui.graphics.Color(0xFF4EC455),
-              androidx.compose.ui.graphics.Color(0xFF319E3D),
+              androidx.compose.ui.graphics.Color(0xFF2FA13C),
             )
           )
         } else {
           androidx.compose.ui.graphics.Brush.verticalGradient(
-            colors = listOf(tradingColors.cardElevated, androidx.compose.ui.graphics.Color(0xFF0E100E))
+            colors = listOf(glass.fillTop, glass.fillBottom)
           )
         }
       }
     val leftTitleColor = if (is24hPositive) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurface
     val leftMutedColor =
-      if (is24hPositive) androidx.compose.ui.graphics.Color.White.copy(alpha = 0.80f)
+      if (is24hPositive) androidx.compose.ui.graphics.Color.White.copy(alpha = 0.84f)
       else MaterialTheme.colorScheme.onSurfaceVariant
-    val leftBorder =
-      if (is24hPositive) androidx.compose.ui.graphics.Color.White.copy(alpha = 0.14f)
-      else MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)
+    val leftBorderBrush =
+      if (is24hPositive) {
+        androidx.compose.ui.graphics.Brush.linearGradient(
+          listOf(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.45f), androidx.compose.ui.graphics.Color.White.copy(alpha = 0.14f))
+        )
+      } else {
+        androidx.compose.ui.graphics.Brush.linearGradient(
+          listOf(glass.specularTop, glass.specularBottom)
+        )
+      }
 
     Box(
       modifier =
         Modifier.weight(1.22f)
           .heightIn(min = 126.dp)
+          .springPress(pairInteraction)
           .clip(cardShape)
           .background(leftBgBrush)
-          .border(1.dp, leftBorder, cardShape)
-          .clickable(onClick = onOpenPairSheet)
+          .liquidShimmerSweep(isActive = is24hPositive && uiState.tickerStatus == TickerStatus.LIVE, alpha = 0.14f, durationMs = 4200)
+          .border(1.dp, leftBorderBrush, cardShape)
+          .pulsingGlowBorder(
+            color = if (tickDirection == -1) tradingColors.shortAccent else tradingColors.longAccent,
+            cornerRadius = 28.dp,
+            isActive = tickDirection != 0,
+            minAlpha = 0.3f,
+            maxAlpha = 0.85f,
+            durationMs = 260,
+          )
+          .clickable(
+            interactionSource = pairInteraction,
+            indication = null,
+            onClick = onOpenPairSheet,
+          )
           .testTag("pair_selector_button"),
     ) {
       Column(
@@ -1153,17 +1225,27 @@ private fun PairAndTickerCard(
       modifier =
         Modifier.weight(0.95f)
           .heightIn(min = 126.dp)
-          .clip(cardShape)
-          .background(tradingColors.cardElevated)
-          .border(
-            width = 1.dp,
+          .liquidGlassSurface(
+            shape = cardShape,
+            specularAccent =
+              when (inferredDir) {
+                TradeDirection.LONG -> tradingColors.longAccent
+                TradeDirection.SHORT -> tradingColors.shortAccent
+                null -> null
+              },
+          )
+          .pulsingGlowBorder(
             color =
               when (inferredDir) {
-                TradeDirection.LONG -> tradingColors.longAccent.copy(alpha = 0.35f)
-                TradeDirection.SHORT -> tradingColors.shortAccent.copy(alpha = 0.35f)
-                null -> MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)
+                TradeDirection.LONG -> tradingColors.longAccent
+                TradeDirection.SHORT -> tradingColors.shortAccent
+                null -> MaterialTheme.colorScheme.primary
               },
-            shape = cardShape,
+            cornerRadius = 28.dp,
+            isActive = calcResult != null,
+            minAlpha = 0.12f,
+            maxAlpha = 0.44f,
+            durationMs = 2100,
           ),
     ) {
       Column(
@@ -1265,12 +1347,18 @@ private fun CompactThreeColumnForm(
       label = "form_reactive_border",
     )
 
-  Surface(
-    color = tradingColors.cardElevated,
-    shape = RoundedCornerShape(28.dp),
+  Box(
     modifier =
       Modifier.fillMaxWidth()
-        .border(width = 1.dp, color = formBorderColor, shape = RoundedCornerShape(28.dp)),
+        .liquidGlassSurface(
+          shape = RoundedCornerShape(28.dp),
+          specularAccent =
+            when (inferredDir) {
+              TradeDirection.LONG -> tradingColors.longAccent
+              TradeDirection.SHORT -> tradingColors.shortAccent
+              null -> null
+            },
+        ),
   ) {
     Column(
       modifier = Modifier.fillMaxWidth().padding(14.dp),
@@ -1677,6 +1765,7 @@ private fun CalculationSummaryPill(
 private fun ActionPillRow(
   isCalculating: Boolean,
   isExecuting: Boolean,
+  hasValidCalculation: Boolean = false,
   onCalculateClicked: () -> Unit,
   onExecuteLimitClicked: () -> Unit,
 ) {
@@ -1689,7 +1778,7 @@ private fun ActionPillRow(
       label = "execute_btn_color",
     )
 
-  // #8 Tactile micro-scale on primary CTA buttons
+  // Tactile elastic spring scale + subtle ready pulse on primary CTA buttons
   val calcInteraction = remember { MutableInteractionSource() }
   val execInteraction = remember { MutableInteractionSource() }
 
@@ -1711,7 +1800,9 @@ private fun ActionPillRow(
       modifier =
         Modifier.weight(1f)
           .height(52.dp)
-          .pressScale(calcInteraction)
+          .springPress(calcInteraction)
+          .clip(CircleShape)
+          .liquidShimmerSweep(isActive = !isCalculating && !hasValidCalculation, alpha = 0.16f, durationMs = 3600)
           .testTag("calculate_button"),
     ) {
       if (isCalculating) {
@@ -1751,7 +1842,18 @@ private fun ActionPillRow(
       modifier =
         Modifier.weight(1.15f)
           .height(52.dp)
-          .pressScale(execInteraction)
+          .springPress(execInteraction)
+          .clip(CircleShape)
+          .pulsingGlowBorder(
+            color = androidx.compose.ui.graphics.Color.White,
+            cornerRadius = 26.dp,
+            isActive = hasValidCalculation && !isExecuting,
+            strokeWidth = 1.6.dp,
+            minAlpha = 0.18f,
+            maxAlpha = 0.72f,
+            durationMs = 1350,
+          )
+          .liquidShimmerSweep(isActive = hasValidCalculation && !isExecuting, alpha = 0.22f, durationMs = 2600)
           .testTag("execute_limit_button"),
     ) {
       if (isExecuting) {

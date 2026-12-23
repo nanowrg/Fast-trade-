@@ -226,18 +226,22 @@ fun AccountEquityCurveCard(
     }
 
   val cardShape = RoundedCornerShape(30.dp)
-  Surface(
-    color = tradingColors.cardElevated,
-    shape = cardShape,
+  val toggleInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+  Box(
     modifier =
       modifier
         .fillMaxWidth()
-        .border(
-          width = 1.dp,
-          color =
-            if (expanded) trendColor.copy(alpha = 0.36f)
-            else MaterialTheme.colorScheme.outline.copy(alpha = 0.28f),
+        .liquidGlassSurface(
           shape = cardShape,
+          specularAccent = if (expanded) trendColor else null,
+        )
+        .pulsingGlowBorder(
+          color = trendColor,
+          cornerRadius = 30.dp,
+          isActive = backgroundSyncActive || expanded,
+          minAlpha = 0.08f,
+          maxAlpha = if (expanded) 0.45f else 0.24f,
+          durationMs = 2400,
         )
         .testTag("equity_curve_card"),
   ) {
@@ -246,8 +250,12 @@ fun AccountEquityCurveCard(
       Column(
         modifier =
           Modifier.fillMaxWidth()
+            .springPress(toggleInteraction, pressedScale = 0.985f)
             .clip(cardShape)
-            .clickable {
+            .clickable(
+              interactionSource = toggleInteraction,
+              indication = null,
+            ) {
               haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
               onToggleExpand()
             }
@@ -261,12 +269,24 @@ fun AccountEquityCurveCard(
           horizontalArrangement = Arrangement.SpaceBetween,
         ) {
           Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-              text = "Balance total",
-              style = MaterialTheme.typography.titleMedium,
-              fontWeight = FontWeight.Medium,
-              color = MaterialTheme.colorScheme.onSurface,
-            )
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+              Text(
+                text = "Balance total",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface,
+              )
+              if (backgroundSyncActive) {
+                PulsingStatusDot(
+                  color = tradingColors.longAccent,
+                  isActive = true,
+                  dotSize = 4.5.dp,
+                )
+              }
+            }
             Text(
               text =
                 buildString {
@@ -279,22 +299,19 @@ fun AccountEquityCurveCard(
             )
           }
 
-          Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shape = CircleShape,
+          Box(
+            contentAlignment = Alignment.Center,
             modifier =
               Modifier.size(40.dp)
-                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.28f), CircleShape),
+                .liquidGlassSurface(shape = CircleShape, elevated = true),
           ) {
-            Box(contentAlignment = Alignment.Center) {
-              Icon(
-                imageVector =
-                  if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
-                contentDescription = if (expanded) "Contraer gráfica" else "Ver gráfica de balance",
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(18.dp),
-              )
-            }
+            Icon(
+              imageVector =
+                if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+              contentDescription = if (expanded) "Contraer gráfica" else "Ver gráfica de balance",
+              tint = MaterialTheme.colorScheme.onSurface,
+              modifier = Modifier.size(18.dp),
+            )
           }
         }
 

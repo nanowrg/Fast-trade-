@@ -95,10 +95,11 @@ fun OrderConfirmationModal(
     } ?: executionWarning
   val willCrossToMarket = liveCrossWarning != null
 
+  val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
   AlertDialog(
     onDismissRequest = onDismiss,
-    shape = RoundedCornerShape(30.dp),
-    containerColor = tradingColors.cardElevated,
+    shape = RoundedCornerShape(32.dp),
+    containerColor = tradingColors.cardElevated.copy(alpha = 0.94f),
     title = {
       Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
@@ -361,8 +362,12 @@ fun ClosePositionConfirmDialog(
       }
     },
     confirmButton = {
+      val closeHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
       Button(
-        onClick = onConfirmClose,
+        onClick = {
+          closeHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+          onConfirmClose()
+        },
         shape = CircleShape,
         colors =
           ButtonDefaults.buttonColors(
@@ -473,8 +478,8 @@ fun PairSelectorBottomSheet(
   ModalBottomSheet(
     onDismissRequest = onDismiss,
     sheetState = sheetState,
-    containerColor = tradingColors.cardElevated,
-    shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
+    containerColor = tradingColors.cardElevated.copy(alpha = 0.94f),
+    shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
   ) {
     Column(
       modifier =

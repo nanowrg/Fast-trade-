@@ -65,15 +65,18 @@ fun TelemetrySquircleCard(
   borderWidth: Dp = 1.dp,
   content: @Composable ColumnScope.() -> Unit,
 ) {
-  val tradingColors = LocalTradingColors.current
   val shape = RoundedCornerShape(cornerRadius)
-  val bg = backgroundColor ?: tradingColors.cardElevated
-  val stroke = borderColor ?: MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)
-
-  Surface(
-    color = bg,
-    shape = shape,
-    modifier = modifier.fillMaxWidth().border(borderWidth, stroke, shape),
+  Box(
+    modifier =
+      modifier
+        .fillMaxWidth()
+        .liquidGlassSurface(
+          shape = shape,
+          tintColor = backgroundColor,
+          tintAlpha = if (backgroundColor != null) 0.16f else 0f,
+          borderWidth = borderWidth,
+          specularAccent = borderColor,
+        ),
   ) {
     Column(modifier = Modifier.fillMaxWidth(), content = content)
   }
@@ -91,26 +94,36 @@ fun TelemetryArrowCircleButton(
   backgroundColor: Color? = null,
   rotatedDegrees: Float = 0f,
 ) {
-  val bg = backgroundColor ?: MaterialTheme.colorScheme.surfaceContainerHigh
   val iconColor = tint ?: MaterialTheme.colorScheme.onSurface
-  Surface(
-    color = bg,
-    shape = CircleShape,
+  val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+  val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+  Box(
+    contentAlignment = Alignment.Center,
     modifier =
       modifier
         .size(48.dp)
-        .clip(CircleShape)
-        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.28f), CircleShape)
-        .clickable(onClick = onClick),
+        .springPress(interaction)
+        .liquidGlassSurface(
+          shape = CircleShape,
+          tintColor = backgroundColor,
+          tintAlpha = if (backgroundColor != null) 0.22f else 0f,
+          elevated = true,
+        )
+        .clickable(
+          interactionSource = interaction,
+          indication = null,
+          onClick = {
+            haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+            onClick()
+          },
+        ),
   ) {
-    Box(contentAlignment = Alignment.Center) {
-      Icon(
-        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-        contentDescription = contentDescription,
-        tint = iconColor,
-        modifier = Modifier.size(18.dp),
-      )
-    }
+    Icon(
+      imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+      contentDescription = contentDescription,
+      tint = iconColor,
+      modifier = Modifier.size(18.dp),
+    )
   }
 }
 
@@ -375,42 +388,57 @@ fun HighlightStatCard(
   badgeSlot: (@Composable () -> Unit)? = null,
 ) {
   val tradingColors = LocalTradingColors.current
+  val glass = com.example.ui.theme.LocalLiquidGlassPalette.current
   val shape = RoundedCornerShape(cornerRadius)
   val bgBrush =
-    remember(isVibrantPositive, tradingColors.longAccent, tradingColors.cardElevated) {
+    remember(isVibrantPositive, tradingColors.longAccent, tradingColors.cardElevated, glass.isLight) {
       if (isVibrantPositive) {
         Brush.verticalGradient(
-          colors = listOf(Color(0xFF7BE476), Color(0xFF53C859), Color(0xFF33A33F)),
+          colors = listOf(Color(0xFF83EA7E), Color(0xFF4EC755), Color(0xFF2EA33B)),
         )
       } else {
         Brush.verticalGradient(
-          colors = listOf(tradingColors.cardElevated, Color(0xFF0E100E)),
+          colors = listOf(glass.fillTop, glass.fillBottom),
         )
       }
     }
   val titleColor = if (isVibrantPositive) Color.White else MaterialTheme.colorScheme.onSurface
   val subtitleColor =
-    if (isVibrantPositive) Color.White.copy(alpha = 0.78f)
+    if (isVibrantPositive) Color.White.copy(alpha = 0.84f)
     else MaterialTheme.colorScheme.onSurfaceVariant
   val valueColor = if (isVibrantPositive) Color.White else MaterialTheme.colorScheme.onSurface
   val resolvedDeltaColor =
     deltaColor
-      ?: if (isVibrantPositive) Color.White.copy(alpha = 0.88f)
+      ?: if (isVibrantPositive) Color.White.copy(alpha = 0.90f)
       else tradingColors.shortAccent
-  val borderColor =
-    if (isVibrantPositive) Color.White.copy(alpha = 0.14f)
-    else MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)
+  val borderBrush =
+    if (isVibrantPositive) {
+      Brush.linearGradient(
+        colors = listOf(Color.White.copy(alpha = 0.42f), Color.White.copy(alpha = 0.12f)),
+      )
+    } else {
+      Brush.linearGradient(
+        colors = listOf(glass.specularTop, glass.specularBottom),
+      )
+    }
 
   val dashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(12f, 10f)) }
+  val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
 
   Box(
     modifier =
       modifier
         .heightIn(min = minHeight)
+        .let { if (onClick != null) it.springPress(interaction) else it }
         .clip(shape)
         .background(bgBrush)
-        .border(1.dp, borderColor, shape)
-        .let { if (onClick != null) it.clickable(onClick = onClick) else it },
+        .liquidShimmerSweep(isActive = isVibrantPositive, alpha = 0.16f, durationMs = 3800)
+        .border(1.dp, borderBrush, shape)
+        .let {
+          if (onClick != null) {
+            it.clickable(interactionSource = interaction, indication = null, onClick = onClick)
+          } else it
+        },
   ) {
     if (showArtwork) {
       Canvas(modifier = Modifier.matchParentSize()) {
@@ -418,10 +446,12 @@ fun HighlightStatCard(
         val cy = size.height * 0.86f
         val baseR = size.minDimension * 0.34f
         val dotColor =
-          if (isVibrantPositive) Color.White.copy(alpha = 0.16f)
-          else Color.White.copy(alpha = 0.08f)
+          if (isVibrantPositive) Color.White.copy(alpha = 0.18f)
+          else if (glass.isLight) Color.Black.copy(alpha = 0.08f)
+          else Color.White.copy(alpha = 0.09f)
         val ringColor =
-          if (isVibrantPositive) Color.White.copy(alpha = 0.78f)
+          if (isVibrantPositive) Color.White.copy(alpha = 0.80f)
+          else if (glass.isLight) Color.Black.copy(alpha = 0.38f)
           else Color.White.copy(alpha = 0.65f)
         val centerDotColor =
           if (isVibrantPositive) Color(0xFF1A5A20) else tradingColors.shortAccent
