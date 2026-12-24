@@ -97,7 +97,7 @@ class UserPreferencesRepository(private val context: Context) {
 
   val safetyBufferOffsetPct: Flow<Double> =
     context.quickTradeDataStore.data.map { prefs ->
-      clampSafetyBufferOffsetPct(prefs[Keys.SAFETY_BUFFER_OFFSET_PCT] ?: 0.0)
+      sanitizeSafetyBufferOffsetPct(prefs[Keys.SAFETY_BUFFER_OFFSET_PCT] ?: 0.0)
     }
 
   val credentials: Flow<StoredCredentials> =
@@ -132,7 +132,7 @@ class UserPreferencesRepository(private val context: Context) {
       tradeAlertsEnabled = prefs[Keys.TRADE_ALERTS_ENABLED] ?: true,
       backgroundEquitySyncEnabled = prefs[Keys.BACKGROUND_EQUITY_SYNC_ENABLED] ?: true,
       riskPresets = parseRiskPresets(prefs[Keys.RISK_PRESETS]),
-      safetyBufferOffsetPct = clampSafetyBufferOffsetPct(prefs[Keys.SAFETY_BUFFER_OFFSET_PCT] ?: 0.0),
+      safetyBufferOffsetPct = sanitizeSafetyBufferOffsetPct(prefs[Keys.SAFETY_BUFFER_OFFSET_PCT] ?: 0.0),
       favoritePairs = extractFavoritesFor(prefs, exchange),
       selectedPair = extractSelectedPairFor(prefs, exchange),
       equityHistory = parseEquityHistory(prefs[equityKeyFor(exchange)]),
@@ -199,9 +199,9 @@ class UserPreferencesRepository(private val context: Context) {
   }
 
   suspend fun setSafetyBufferOffsetPct(offsetPct: Double) {
-    val clamped = clampSafetyBufferOffsetPct(offsetPct)
+    val safeValue = sanitizeSafetyBufferOffsetPct(offsetPct)
     context.quickTradeDataStore.edit { prefs ->
-      prefs[Keys.SAFETY_BUFFER_OFFSET_PCT] = clamped
+      prefs[Keys.SAFETY_BUFFER_OFFSET_PCT] = safeValue
     }
   }
 
@@ -331,15 +331,8 @@ class UserPreferencesRepository(private val context: Context) {
     return if (clean.size == 3) clean else DEFAULT_RISK_PRESETS
   }
 
-  private fun clampSafetyBufferOffsetPct(value: Double): Double =
-    if (value.isFinite()) {
-      value.coerceIn(
-        com.example.domain.math.QuickTradeCalculator.MIN_SAFETY_BUFFER_OFFSET_PCT,
-        com.example.domain.math.QuickTradeCalculator.MAX_SAFETY_BUFFER_OFFSET_PCT,
-      )
-    } else {
-      0.0
-    }
+  private fun sanitizeSafetyBufferOffsetPct(value: Double): Double =
+    if (value.isFinite()) value else 0.0
 
   companion object {
     const val DEFAULT_THEME_ID = "obsidian_pulse"

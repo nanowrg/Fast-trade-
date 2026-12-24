@@ -1356,19 +1356,16 @@ class QuickTradeViewModel(
   }
 
   fun onSafetyBufferOffsetChanged(offsetPct: Double) {
-    val clamped =
+    val sanitized =
       if (offsetPct.isFinite()) {
-        val rounded = kotlin.math.round(offsetPct * 20.0) / 20.0 // clean 0.05% steps
-        rounded.coerceIn(
-          QuickTradeCalculator.MIN_SAFETY_BUFFER_OFFSET_PCT,
-          QuickTradeCalculator.MAX_SAFETY_BUFFER_OFFSET_PCT,
-        )
+        val rounded = kotlin.math.round(offsetPct * 10_000.0) / 10_000.0
+        if (rounded == -0.0) 0.0 else rounded
       } else {
         0.0
       }
-    _uiState.update { it.copy(safetyBufferOffsetPct = clamped, safetyBufferStatusMessage = null) }
+    _uiState.update { it.copy(safetyBufferOffsetPct = sanitized, safetyBufferStatusMessage = null) }
     viewModelScope.launch {
-      preferences.setSafetyBufferOffsetPct(clamped)
+      preferences.setSafetyBufferOffsetPct(sanitized)
     }
   }
 

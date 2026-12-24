@@ -19,17 +19,101 @@ import kotlin.math.min
 object QuickTradeCalculator {
 
   const val DEFAULT_SAFETY_BUFFER = 0.005
-  const val MIN_SAFETY_BUFFER_OFFSET_PCT = -0.50
-  const val MAX_SAFETY_BUFFER_OFFSET_PCT = 2.00
+  const val DEFAULT_SLIDER_MIN_OFFSET_PCT = -1.0
+  const val DEFAULT_SLIDER_MAX_OFFSET_PCT = 3.0
+
+  data class PreviewLiquidationEstimate(
+    val leverageRaw: Double?,
+    val leverage: Int?,
+    val liquidationPrice: Double?,
+    val isSlCrossed: Boolean,
+    val statusWarning: String?,
+  )
 
   fun effectiveSafetyBuffer(offsetPct: Double): Double {
-    val clampedOffset =
-      if (offsetPct.isFinite()) {
-        offsetPct.coerceIn(MIN_SAFETY_BUFFER_OFFSET_PCT, MAX_SAFETY_BUFFER_OFFSET_PCT)
-      } else {
-        0.0
+    val safeOffset = if (offsetPct.isFinite()) offsetPct else 0.0
+    return DEFAULT_SAFETY_BUFFER + safeOffset / 100.0
+  }
+
+  /**
+   * Computes a non-throwing visual preview estimate using the exact Step 2 + Step 4 formula
+   * so the Settings chart can display where liquidation lands even when Validation #4 rejects.
+   */
+  fun estimatePreviewLiquidation(
+    entryPrice: Double,
+    stopLossPrice: Double,
+    contract: ContractSpec,
+    riskTiers: List<RiskTier>,
+    safetyBuffer: Double,
+  ): PreviewLiquidationEstimate {
+    if (!entryPrice.isFinite() || !stopLossPrice.isFinite() || entryPrice <= 0.0 || stopLossPrice <= 0.0 || entryPrice == stopLossPrice) {
+      return PreviewLiquidationEstimate(null, null, null, false, "Precios de ejemplo inválidos.")
+    }
+    val tier1 = riskTiers.minByOrNull { it.startUnit }
+      ?: return PreviewLiquidationEstimate(null, null, null, false, "Sin niveles de riesgo.")
+
+    val direction = if (stopLossPrice < entryPrice) TradeDirection.LONG else TradeDirection.SHORT
+    val slFrac = abs(entryPrice - stopLossPrice) / entryPrice
+    val mmr = tier1.keepMarginRate
+    val takerFee = contract.takerFeeRate
+    val effectiveBuffer = if (safetyBuffer.isFinite()) safetyBuffer else DEFAULT_SAFETY_BUFFER
+    val denominator = slFrac + mmr + takerFee + effectiveBuffer
+
+    if (!denominator.isFinite() || denominator <= 0.0) {
+      return PreviewLiquidationEstimate(
+        leverageRaw = null,
+        leverage = null,
+        liquidationPrice = null,
+        isSlCrossed = true,
+        statusWarning = "Margen negativo: denominador ≤ 0 (será rechazada).",
+      )
+    }
+
+    val leverageRaw = 1.0 / denominator
+    if (!leverageRaw.isFinite()) {
+      return PreviewLiquidationEstimate(null, null, null, true, "Apalancamiento fuera de rango.")
+    }
+    val leverageFloored = floor(leverageRaw).toInt()
+    val tier1MaxLever = if (tier1.maxLever > 0) tier1.maxLever else contract.maxLever
+    val leverage = minOf(leverageFloored, contract.maxLever, tier1MaxLever)
+
+    if (leverage < 1) {
+      return PreviewLiquidationEstimate(
+        leverageRaw = leverageRaw,
+        leverage = 0,
+        liquidationPrice = null,
+        isSlCrossed = false,
+        statusWarning = "Apalancamiento < 1x (buffer demasiado amplio).",
+      )
+    }
+
+    val liqPrice =
+      when (direction) {
+        TradeDirection.LONG -> entryPrice * (1.0 - 1.0 / leverage) / (1.0 - mmr + takerFee)
+        TradeDirection.SHORT -> entryPrice * (1.0 + 1.0 / leverage) / (1.0 + mmr + takerFee)
       }
-    return (DEFAULT_SAFETY_BUFFER + clampedOffset / 100.0).coerceIn(0.0, 0.05)
+
+    val isCrossed =
+      when (direction) {
+        TradeDirection.LONG -> stopLossPrice <= liqPrice
+        TradeDirection.SHORT -> stopLossPrice >= liqPrice
+      }
+
+    val warning =
+      when {
+        isCrossed -> "Liq cruza el SL (Validación #4 la rechazará)."
+        leverageFloored > minOf(contract.maxLever, tier1MaxLever) ->
+          "Topeado al máx. del par (${leverage}x)."
+        else -> null
+      }
+
+    return PreviewLiquidationEstimate(
+      leverageRaw = leverageRaw,
+      leverage = leverage,
+      liquidationPrice = liqPrice,
+      isSlCrossed = isCrossed,
+      statusWarning = warning,
+    )
   }
 
   fun calculate(request: OrderCalculationRequest): CalculationOutcome {
@@ -74,7 +158,7 @@ object QuickTradeCalculator {
     // Step 2: Dynamic Leverage
     // leverage_raw = 1 / (sl_frac + mmr_tier1 + taker_fee + safety_buffer)
     val effectiveBuffer =
-      if (request.safetyBuffer.isFinite()) request.safetyBuffer.coerceIn(0.0, 0.25)
+      if (request.safetyBuffer.isFinite()) request.safetyBuffer
       else DEFAULT_SAFETY_BUFFER
     val denominator = slFrac + mmrTier1 + takerFee + effectiveBuffer
     if (denominator <= 0.0) {

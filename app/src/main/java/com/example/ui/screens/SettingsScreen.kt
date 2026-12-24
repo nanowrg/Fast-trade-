@@ -1180,17 +1180,43 @@ private fun LiquidationDistanceSettingsCard(
   onReset: () -> Unit,
 ) {
   val tradingColors = LocalTradingColors.current
+  val focusManager = LocalFocusManager.current
+  val haptics = LocalHapticFeedback.current
   var previewDirection by remember {
     mutableStateOf(com.example.domain.model.TradeDirection.LONG)
+  }
+  var previewSlPct by remember { mutableStateOf(1.0) }
+
+  // Keep draft text synchronized with external changes (slider, steppers, presets, reset)
+  // without interrupting the user while typing "-", "-0.", etc.
+  val formattedOffset =
+    remember(offsetPct) {
+      if (offsetPct == 0.0) "0"
+      else {
+        val raw = String.format(java.util.Locale.US, "%.4f", offsetPct)
+        raw.trimEnd('0').trimEnd('.')
+      }
+    }
+  var draftText by remember { mutableStateOf(formattedOffset) }
+  var inputError by remember { mutableStateOf<String?>(null) }
+
+  androidx.compose.runtime.LaunchedEffect(offsetPct) {
+    val parsedDraft = draftText.replace(',', '.').toDoubleOrNull()
+    val matchesCurrent =
+      parsedDraft != null && kotlin.math.abs(parsedDraft - offsetPct) < 1e-6
+    if (!matchesCurrent) {
+      draftText = formattedOffset
+      inputError = null
+    }
   }
 
   val isLiveBtc = btcReferencePrice != null && btcReferencePrice > 0.0
   val btcEntry = (btcReferencePrice?.takeIf { it > 0.0 } ?: 95_000.0)
-  val btcSlPct = 0.01 // 1.00% Stop Loss example distance
+  val btcSlFrac = previewSlPct / 100.0
   val btcSl =
     when (previewDirection) {
-      com.example.domain.model.TradeDirection.LONG -> btcEntry * (1.0 - btcSlPct)
-      com.example.domain.model.TradeDirection.SHORT -> btcEntry * (1.0 + btcSlPct)
+      com.example.domain.model.TradeDirection.LONG -> btcEntry * (1.0 - btcSlFrac)
+      com.example.domain.model.TradeDirection.SHORT -> btcEntry * (1.0 + btcSlFrac)
     }
 
   val exampleContract = remember {
@@ -1250,20 +1276,55 @@ private fun LiquidationDistanceSettingsCard(
         )
       )
     }
+  val basePreview =
+    remember(btcEntry, btcSl) {
+      com.example.domain.math.QuickTradeCalculator.estimatePreviewLiquidation(
+        entryPrice = btcEntry,
+        stopLossPrice = btcSl,
+        contract = exampleContract,
+        riskTiers = exampleTiers,
+        safetyBuffer = com.example.domain.math.QuickTradeCalculator.DEFAULT_SAFETY_BUFFER,
+      )
+    }
+  val adjustedPreview =
+    remember(btcEntry, btcSl, effectiveBuffer) {
+      com.example.domain.math.QuickTradeCalculator.estimatePreviewLiquidation(
+        entryPrice = btcEntry,
+        stopLossPrice = btcSl,
+        contract = exampleContract,
+        riskTiers = exampleTiers,
+        safetyBuffer = effectiveBuffer,
+      )
+    }
 
   val baseRes = (baseOutcome as? com.example.domain.model.CalculationOutcome.Valid)?.result
   val adjRes = (adjustedOutcome as? com.example.domain.model.CalculationOutcome.Valid)?.result
-  val offsetSign = if (offsetPct > 0.0001) "+" else ""
+  val adjRejected = adjustedOutcome as? com.example.domain.model.CalculationOutcome.Rejected
+
+  val offsetSign = if (offsetPct > 0.00001) "+" else ""
   val offsetLabel = "$offsetSign${String.format(java.util.Locale.US, "%.2f", offsetPct)}%"
   val effectivePct = effectiveBuffer * 100.0
-  val isTighter = offsetPct < -0.001
+  val isTighter = offsetPct < -0.0001
+  val isDanger = effectivePct < 0.15 || adjustedPreview.isSlCrossed || adjRejected != null
   val accentColor =
     when {
-      effectivePct < 0.15 -> tradingColors.shortAccent
+      isDanger -> tradingColors.shortAccent
       isTighter -> tradingColors.longAccent
-      offsetPct > 0.001 -> tradingColors.consoleInfo
+      offsetPct > 0.0001 -> tradingColors.consoleInfo
       else -> MaterialTheme.colorScheme.primary
     }
+
+  // Dynamic slider window expands smoothly if the user types any % outside [-1, +3]
+  val sliderMin =
+    minOf(
+      com.example.domain.math.QuickTradeCalculator.DEFAULT_SLIDER_MIN_OFFSET_PCT,
+      kotlin.math.floor(offsetPct - 0.5),
+    ).toFloat()
+  val sliderMax =
+    maxOf(
+      com.example.domain.math.QuickTradeCalculator.DEFAULT_SLIDER_MAX_OFFSET_PCT,
+      kotlin.math.ceil(offsetPct + 0.5),
+    ).toFloat()
 
   val cardShape = RoundedCornerShape(28.dp)
   Box(
@@ -1276,7 +1337,7 @@ private fun LiquidationDistanceSettingsCard(
         .pulsingGlowBorder(
           color = accentColor,
           cornerRadius = 28.dp,
-          isActive = effectivePct < 0.15,
+          isActive = isDanger,
           minAlpha = 0.18f,
           maxAlpha = 0.65f,
           durationMs = 1500,
@@ -1299,7 +1360,7 @@ private fun LiquidationDistanceSettingsCard(
             style = MaterialTheme.typography.titleLarge,
           )
           Text(
-            text = "Ajusta el margen extra entre SL y Liquidación (base 0.50%)",
+            text = "Sin límite de % · base 0.50% (validaciones activas)",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
@@ -1319,106 +1380,205 @@ private fun LiquidationDistanceSettingsCard(
         }
       }
 
-      // Hero offset readout + 48dp - / + steppers
+      // Hero offset readout + free-form editable % field + 48dp - / + steppers
       Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        Row(
-          verticalAlignment = Alignment.Bottom,
-          horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
+        Column(modifier = Modifier.weight(1f)) {
           Text(
             text = offsetLabel,
             fontFamily = com.example.ui.theme.PlusJakartaSansFontFamily,
             fontWeight = FontWeight.Normal,
-            fontSize = 34.sp,
+            fontSize = 30.sp,
             letterSpacing = (-1.0).sp,
             color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.testTag("liq_offset_value_text"),
           )
           Text(
             text =
               when {
-                isTighter -> "más cerca"
-                offsetPct > 0.001 -> "más lejos"
-                else -> "base"
+                adjustedPreview.isSlCrossed -> "cruza el SL"
+                isTighter -> "más cerca del SL"
+                offsetPct > 0.0001 -> "más lejos del SL"
+                else -> "distancia base"
               },
             fontFamily = JetBrainsMonoFontFamily,
-            fontSize = 11.sp,
+            fontSize = 10.5.sp,
             color = accentColor,
-            modifier = Modifier.padding(bottom = 7.dp),
+            maxLines = 1,
           )
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-          Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shape = CircleShape,
-            modifier =
-              Modifier.size(48.dp)
-                .clip(CircleShape)
-                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.28f), CircleShape)
-                .clickable { onOffsetChanged(offsetPct - 0.05) }
-                .testTag("liq_offset_minus_button"),
-          ) {
-            Box(contentAlignment = Alignment.Center) {
-              Text(
-                text = "−",
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface,
-              )
+        // Editable free-form % field (any finite number allowed)
+        OutlinedTextField(
+          value = draftText,
+          onValueChange = { raw ->
+            val filtered = raw.filter { it.isDigit() || it == '-' || it == '.' || it == ',' }
+            val normalized = filtered.replace(',', '.')
+            // Ensure at most one leading '-' and one '.'
+            val minusCount = normalized.count { it == '-' }
+            val dotCount = normalized.count { it == '.' }
+            val validMinus = minusCount == 0 || (minusCount == 1 && normalized.startsWith('-'))
+            if (validMinus && dotCount <= 1) {
+              draftText = filtered
+              if (normalized.isEmpty() || normalized == "-" || normalized == "." || normalized == "-.") {
+                inputError = null
+              } else {
+                val parsed = normalized.toDoubleOrNull()
+                if (parsed != null && parsed.isFinite()) {
+                  inputError = null
+                  onOffsetChanged(parsed)
+                } else {
+                  inputError = "Número inválido"
+                }
+              }
             }
+          },
+          singleLine = true,
+          isError = inputError != null,
+          label = { Text("Ajuste", fontSize = 10.sp) },
+          suffix = {
+            Text(
+              "%",
+              fontFamily = JetBrainsMonoFontFamily,
+              fontSize = 11.sp,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          },
+          textStyle =
+            TextStyle(
+              fontFamily = JetBrainsMonoFontFamily,
+              fontSize = 13.sp,
+              fontWeight = FontWeight.SemiBold,
+              color = MaterialTheme.colorScheme.onSurface,
+            ),
+          keyboardOptions =
+            KeyboardOptions(
+              keyboardType = KeyboardType.Number,
+              imeAction = ImeAction.Done,
+            ),
+          keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+          shape = RoundedCornerShape(14.dp),
+          modifier = Modifier.width(102.dp).testTag("liq_offset_input"),
+        )
+      }
+
+      inputError?.let { err ->
+        Text(
+          text = err,
+          style = MaterialTheme.typography.labelSmall,
+          color = tradingColors.shortAccent,
+        )
+      }
+
+      // Steppers + dynamic calibrated ruler slider
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+      ) {
+        Surface(
+          color = MaterialTheme.colorScheme.surfaceContainerHigh,
+          shape = CircleShape,
+          modifier =
+            Modifier.size(48.dp)
+              .clip(CircleShape)
+              .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.28f), CircleShape)
+              .clickable {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onOffsetChanged(offsetPct - 0.05)
+              }
+              .testTag("liq_offset_minus_button"),
+        ) {
+          Box(contentAlignment = Alignment.Center) {
+            Text(
+              text = "−",
+              fontSize = 20.sp,
+              fontWeight = FontWeight.Medium,
+              color = MaterialTheme.colorScheme.onSurface,
+            )
           }
-          Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shape = CircleShape,
-            modifier =
-              Modifier.size(48.dp)
-                .clip(CircleShape)
-                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.28f), CircleShape)
-                .clickable { onOffsetChanged(offsetPct + 0.05) }
-                .testTag("liq_offset_plus_button"),
+        }
+
+        Column(modifier = Modifier.weight(1f)) {
+          com.example.ui.components.CalibratedRulerSlider(
+            value = offsetPct.toFloat(),
+            valueRange = sliderMin..sliderMax,
+            onValueChange = { onOffsetChanged(kotlin.math.round(it.toDouble() * 20.0) / 20.0) },
+            activeColor = accentColor,
+            zeroMarkerValue = 0f,
+            testTag = "liq_offset_slider",
+          )
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
           ) {
-            Box(contentAlignment = Alignment.Center) {
-              Text(
-                text = "+",
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface,
-              )
-            }
+            Text(
+              text = "${String.format(java.util.Locale.US, "%.1f", sliderMin)}%",
+              fontFamily = JetBrainsMonoFontFamily,
+              fontSize = 9.sp,
+              color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+            )
+            Text(
+              text = "0% base",
+              fontFamily = JetBrainsMonoFontFamily,
+              fontSize = 9.sp,
+              color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+            )
+            Text(
+              text = "+${String.format(java.util.Locale.US, "%.1f", sliderMax)}%",
+              fontFamily = JetBrainsMonoFontFamily,
+              fontSize = 9.sp,
+              color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+            )
+          }
+        }
+
+        Surface(
+          color = MaterialTheme.colorScheme.surfaceContainerHigh,
+          shape = CircleShape,
+          modifier =
+            Modifier.size(48.dp)
+              .clip(CircleShape)
+              .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.28f), CircleShape)
+              .clickable {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onOffsetChanged(offsetPct + 0.05)
+              }
+              .testTag("liq_offset_plus_button"),
+        ) {
+          Box(contentAlignment = Alignment.Center) {
+            Text(
+              text = "+",
+              fontSize = 20.sp,
+              fontWeight = FontWeight.Medium,
+              color = MaterialTheme.colorScheme.onSurface,
+            )
           }
         }
       }
 
-      // Signature calibrated ruler slider (-0.50% to +2.00%)
-      com.example.ui.components.CalibratedRulerSlider(
-        value = offsetPct.toFloat(),
-        valueRange =
-          com.example.domain.math.QuickTradeCalculator.MIN_SAFETY_BUFFER_OFFSET_PCT.toFloat()..
-            com.example.domain.math.QuickTradeCalculator.MAX_SAFETY_BUFFER_OFFSET_PCT.toFloat(),
-        onValueChange = { onOffsetChanged(it.toDouble()) },
-        activeColor = accentColor,
-        zeroMarkerValue = 0f,
-        testTag = "liq_offset_slider",
-      )
-
-      // Preset chips + Reset
+      // Quick preset chips covering tighter through wide offsets
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(5.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        listOf(-0.40, -0.25, 0.0, 0.25, 0.50).forEach { preset ->
+        listOf(-1.0, -0.35, 0.0, 0.50, 2.0).forEach { preset ->
           val isSel = kotlin.math.abs(offsetPct - preset) < 0.005
           val label =
             when {
               preset == 0.0 -> "0%"
-              preset > 0.0 -> "+${String.format(java.util.Locale.US, "%.2f", preset)}%"
-              else -> "${String.format(java.util.Locale.US, "%.2f", preset)}%"
+              preset > 0.0 ->
+                if (preset % 1.0 == 0.0) "+${preset.toInt()}%"
+                else "+${String.format(java.util.Locale.US, "%.2f", preset)}%"
+              else ->
+                if (preset % 1.0 == 0.0) "${preset.toInt()}%"
+                else "${String.format(java.util.Locale.US, "%.2f", preset)}%"
             }
           Surface(
             color =
@@ -1436,7 +1596,10 @@ private fun LiquidationDistanceSettingsCard(
                     else MaterialTheme.colorScheme.outline.copy(alpha = 0.28f),
                   shape = CircleShape,
                 )
-                .clickable { onOffsetChanged(preset) },
+                .clickable {
+                  haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                  onOffsetChanged(preset)
+                },
           ) {
             Box(contentAlignment = Alignment.Center) {
               Text(
@@ -1461,7 +1624,7 @@ private fun LiquidationDistanceSettingsCard(
         )
       }
 
-      // Live BTC Real-Price Example Box (concentric inner radius: 28dp outer - 14dp pad ≈ 16dp)
+      // Live BTC Real-Price Visual Chart Preview Box (concentric inner radius: 28dp - 12dp ≈ 16dp)
       val innerGlass = LocalLiquidGlassPalette.current
       Surface(
         color = innerGlass.tertiaryFill.copy(alpha = if (innerGlass.isLight) 0.52f else 0.36f),
@@ -1480,87 +1643,144 @@ private fun LiquidationDistanceSettingsCard(
           verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
           Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Column {
-              Text(
-                text = "Ejemplo real BTCUSDT",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-              )
-              Text(
-                text =
-                  "${if (isLiveBtc) "En vivo" else "Ref."} Entry $${com.example.domain.math.QuickTradeCalculator.formatPrice(btcEntry, 1)} · SL ${if (previewDirection == com.example.domain.model.TradeDirection.LONG) "-1%" else "+1%"} ($${com.example.domain.math.QuickTradeCalculator.formatPrice(btcSl, 1)})",
-                fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 10.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-              )
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Column(modifier = Modifier.weight(1f)) {
+                Text(
+                  text = "Previsualización gráfica BTCUSDT",
+                  style = MaterialTheme.typography.labelLarge,
+                  fontWeight = FontWeight.Bold,
+                )
+                Text(
+                  text =
+                    "Entry $${com.example.domain.math.QuickTradeCalculator.formatPrice(btcEntry, 1)} · SL ${if (previewDirection == com.example.domain.model.TradeDirection.LONG) "-" else "+"}${String.format(java.util.Locale.US, "%.1f", previewSlPct)}% ($${com.example.domain.math.QuickTradeCalculator.formatPrice(btcSl, 1)})",
+                  fontFamily = JetBrainsMonoFontFamily,
+                  fontSize = 10.sp,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                )
+              }
             }
 
-            val dirItems = remember { com.example.domain.model.TradeDirection.entries }
-            IosSegmentedControl(
-              items = dirItems,
-              selectedIndex = dirItems.indexOf(previewDirection).coerceAtLeast(0),
-              onSelect = { _, dir -> previewDirection = dir },
-              containerHeight = 48.dp,
-            ) { dir, sel ->
-              val dColor =
-                if (dir == com.example.domain.model.TradeDirection.LONG) tradingColors.longAccent
-                else tradingColors.shortAccent
-              Text(
-                text = dir.label,
-                fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 11.sp,
-                fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
-                color = if (sel) dColor else MaterialTheme.colorScheme.onSurfaceVariant,
-              )
-            }
-          }
-
-          if (baseRes != null && adjRes != null) {
-            val baseDist = kotlin.math.abs(btcSl - baseRes.liquidationPrice)
-            val baseDistPct = (baseDist / btcEntry) * 100.0
-            val adjDist = kotlin.math.abs(btcSl - adjRes.liquidationPrice)
-            val adjDistPct = (adjDist / btcEntry) * 100.0
-
+            // Direction + Stop Loss test distance segmented selectors
             Row(
               modifier = Modifier.fillMaxWidth(),
               horizontalArrangement = Arrangement.spacedBy(8.dp),
+              verticalAlignment = Alignment.CenterVertically,
             ) {
-              // Base card
-              Surface(
-                color = tradingColors.cardElevated,
-                shape = RoundedCornerShape(18.dp),
-                modifier =
-                  Modifier.weight(1f)
-                    .border(
-                      1.dp,
-                      MaterialTheme.colorScheme.outline.copy(alpha = 0.22f),
-                      RoundedCornerShape(18.dp),
-                    ),
+              val dirItems = remember { com.example.domain.model.TradeDirection.entries }
+              IosSegmentedControl(
+                items = dirItems,
+                selectedIndex = dirItems.indexOf(previewDirection).coerceAtLeast(0),
+                onSelect = { _, dir -> previewDirection = dir },
+                containerHeight = 48.dp,
+                modifier = Modifier.weight(1.1f),
+              ) { dir, sel ->
+                val dColor =
+                  if (dir == com.example.domain.model.TradeDirection.LONG) tradingColors.longAccent
+                  else tradingColors.shortAccent
+                Text(
+                  text = dir.label,
+                  fontFamily = JetBrainsMonoFontFamily,
+                  fontSize = 10.5.sp,
+                  fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
+                  color = if (sel) dColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                  maxLines = 1,
+                )
+              }
+
+              val slOptions = remember { listOf(0.5, 1.0, 2.0) }
+              IosSegmentedControl(
+                items = slOptions,
+                selectedIndex = slOptions.indexOf(previewSlPct).coerceAtLeast(1),
+                onSelect = { _, slOpt -> previewSlPct = slOpt },
+                containerHeight = 48.dp,
+                modifier = Modifier.weight(1f),
+              ) { slOpt, sel ->
+                val slLabel =
+                  if (slOpt % 1.0 == 0.0) "${slOpt.toInt()}%"
+                  else "${String.format(java.util.Locale.US, "%.1f", slOpt)}%"
+                Text(
+                  text = "SL $slLabel",
+                  fontFamily = JetBrainsMonoFontFamily,
+                  fontSize = 10.sp,
+                  fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
+                  color =
+                    if (sel) MaterialTheme.colorScheme.onSurface
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                  maxLines = 1,
+                )
+              }
+            }
+          }
+
+          // Live Visual Chart
+          com.example.ui.components.LiquidationPreviewChart(
+            direction = previewDirection,
+            entryPrice = btcEntry,
+            stopLossPrice = btcSl,
+            baseLiqPrice = baseRes?.liquidationPrice ?: basePreview.liquidationPrice,
+            adjustedLiqPrice = adjRes?.liquidationPrice ?: adjustedPreview.liquidationPrice,
+            isSlCrossed = adjustedPreview.isSlCrossed,
+            statusWarning = adjustedPreview.statusWarning,
+            isLiveBtc = isLiveBtc,
+            accentColor = accentColor,
+          )
+
+          // Twin Base vs Adjusted Comparison Cards
+          val displayBaseLiq = baseRes?.liquidationPrice ?: basePreview.liquidationPrice
+          val displayBaseLev = baseRes?.leverage ?: basePreview.leverage
+          val displayAdjLiq = adjRes?.liquidationPrice ?: adjustedPreview.liquidationPrice
+          val displayAdjLev = adjRes?.leverage ?: adjustedPreview.leverage
+
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            // Base card
+            Surface(
+              color = tradingColors.cardElevated,
+              shape = RoundedCornerShape(18.dp),
+              modifier =
+                Modifier.weight(1f)
+                  .border(
+                    1.dp,
+                    MaterialTheme.colorScheme.outline.copy(alpha = 0.22f),
+                    RoundedCornerShape(18.dp),
+                  ),
+            ) {
+              Column(
+                modifier = Modifier.padding(11.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
               ) {
-                Column(
-                  modifier = Modifier.padding(11.dp),
-                  verticalArrangement = Arrangement.spacedBy(3.dp),
-                ) {
-                  Text(
-                    text = "Base (0.50%)",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                  )
-                  Text(
-                    text = "${baseRes.leverage}x",
-                    fontFamily = com.example.ui.theme.PlusJakartaSansFontFamily,
-                    fontSize = 22.sp,
-                    color = MaterialTheme.colorScheme.onSurface,
-                  )
-                  Text(
-                    text = "Liq $${com.example.domain.math.QuickTradeCalculator.formatPrice(baseRes.liquidationPrice, 1)}",
-                    fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                  )
+                Text(
+                  text = "Base (0.50%)",
+                  style = MaterialTheme.typography.labelSmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                  text = displayBaseLev?.let { "${it}x" } ?: "—",
+                  fontFamily = com.example.ui.theme.PlusJakartaSansFontFamily,
+                  fontSize = 22.sp,
+                  color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                  text =
+                    displayBaseLiq?.let {
+                      "Liq $${com.example.domain.math.QuickTradeCalculator.formatPrice(it, 1)}"
+                    } ?: "Liq —",
+                  fontFamily = JetBrainsMonoFontFamily,
+                  fontSize = 10.sp,
+                  fontWeight = FontWeight.SemiBold,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (displayBaseLiq != null) {
+                  val baseDist = kotlin.math.abs(btcSl - displayBaseLiq)
+                  val baseDistPct = (baseDist / btcEntry) * 100.0
                   Text(
                     text = "SL→Liq ${String.format(java.util.Locale.US, "%.2f", baseDistPct)}% ($${com.example.domain.math.QuickTradeCalculator.formatPrice(baseDist, 0)})",
                     fontFamily = JetBrainsMonoFontFamily,
@@ -1569,61 +1789,77 @@ private fun LiquidationDistanceSettingsCard(
                   )
                 }
               }
+            }
 
-              // Adjusted card
-              Surface(
-                color =
-                  if (isTighter) tradingColors.longAccent.copy(alpha = 0.14f)
-                  else tradingColors.cardElevated,
-                shape = RoundedCornerShape(18.dp),
-                modifier =
-                  Modifier.weight(1f)
-                    .border(
-                      1.dp,
-                      accentColor.copy(alpha = 0.55f),
-                      RoundedCornerShape(18.dp),
-                    ),
+            // Adjusted card
+            Surface(
+              color =
+                when {
+                  isDanger -> tradingColors.shortAccent.copy(alpha = 0.12f)
+                  isTighter -> tradingColors.longAccent.copy(alpha = 0.14f)
+                  else -> tradingColors.cardElevated
+                },
+              shape = RoundedCornerShape(18.dp),
+              modifier =
+                Modifier.weight(1f)
+                  .border(
+                    1.dp,
+                    accentColor.copy(alpha = 0.55f),
+                    RoundedCornerShape(18.dp),
+                  ),
+            ) {
+              Column(
+                modifier = Modifier.padding(11.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
               ) {
-                Column(
-                  modifier = Modifier.padding(11.dp),
-                  verticalArrangement = Arrangement.spacedBy(3.dp),
+                Text(
+                  text = "Ajustado ($offsetLabel)",
+                  style = MaterialTheme.typography.labelSmall,
+                  color = accentColor,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                )
+                val levDiff =
+                  if (displayAdjLev != null && displayBaseLev != null) displayAdjLev - displayBaseLev
+                  else null
+                Row(
+                  verticalAlignment = Alignment.Bottom,
+                  horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                   Text(
-                    text = "Ajustado ($offsetLabel)",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = accentColor,
+                    text = displayAdjLev?.takeIf { it > 0 }?.let { "${it}x" } ?: "<1x / —",
+                    fontFamily = com.example.ui.theme.PlusJakartaSansFontFamily,
+                    fontSize = 22.sp,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
                   )
-                  val levDiff = adjRes.leverage - baseRes.leverage
-                  Row(
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                  ) {
+                  if (levDiff != null && levDiff != 0 && (displayAdjLev ?: 0) > 0) {
                     Text(
-                      text = "${adjRes.leverage}x",
-                      fontFamily = com.example.ui.theme.PlusJakartaSansFontFamily,
-                      fontSize = 22.sp,
-                      color = MaterialTheme.colorScheme.onSurface,
+                      text = "${if (levDiff > 0) "+" else ""}${levDiff}x",
+                      fontFamily = JetBrainsMonoFontFamily,
+                      fontSize = 10.sp,
+                      fontWeight = FontWeight.Bold,
+                      color = accentColor,
+                      modifier = Modifier.padding(bottom = 3.dp),
                     )
-                    if (levDiff != 0) {
-                      Text(
-                        text = "${if (levDiff > 0) "+" else ""}${levDiff}x",
-                        fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = accentColor,
-                        modifier = Modifier.padding(bottom = 3.dp),
-                      )
-                    }
                   }
+                }
+                Text(
+                  text =
+                    displayAdjLiq?.let {
+                      "Liq $${com.example.domain.math.QuickTradeCalculator.formatPrice(it, 1)}"
+                    } ?: "Liq no válida",
+                  fontFamily = JetBrainsMonoFontFamily,
+                  fontSize = 10.sp,
+                  fontWeight = FontWeight.Bold,
+                  color = accentColor,
+                )
+                if (displayAdjLiq != null) {
+                  val adjDist = kotlin.math.abs(btcSl - displayAdjLiq)
+                  val adjDistPct = (adjDist / btcEntry) * 100.0
+                  val distPrefix = if (adjustedPreview.isSlCrossed) "Cruza " else "SL→Liq "
                   Text(
-                    text = "Liq $${com.example.domain.math.QuickTradeCalculator.formatPrice(adjRes.liquidationPrice, 1)}",
-                    fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = accentColor,
-                  )
-                  Text(
-                    text = "SL→Liq ${String.format(java.util.Locale.US, "%.2f", adjDistPct)}% ($${com.example.domain.math.QuickTradeCalculator.formatPrice(adjDist, 0)})",
+                    text = "$distPrefix${String.format(java.util.Locale.US, "%.2f", adjDistPct)}% ($${com.example.domain.math.QuickTradeCalculator.formatPrice(adjDist, 0)})",
                     fontFamily = JetBrainsMonoFontFamily,
                     fontSize = 9.sp,
                     color = accentColor,
@@ -1631,13 +1867,15 @@ private fun LiquidationDistanceSettingsCard(
                 }
               }
             }
+          }
 
-            com.example.ui.components.ComparisonLiquidationTrack(
-              direction = previewDirection,
-              entryPrice = btcEntry,
-              stopLossPrice = btcSl,
-              baseLiqPrice = baseRes.liquidationPrice,
-              adjustedLiqPrice = adjRes.liquidationPrice,
+          adjRejected?.let { rej ->
+            Text(
+              text = "Rechazada al operar: ${rej.reason}",
+              style = MaterialTheme.typography.bodySmall,
+              fontSize = 10.sp,
+              color = tradingColors.shortAccent,
+              fontWeight = FontWeight.Medium,
             )
           }
         }

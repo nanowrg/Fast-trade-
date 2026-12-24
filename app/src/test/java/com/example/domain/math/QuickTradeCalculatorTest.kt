@@ -290,13 +290,85 @@ class QuickTradeCalculatorTest {
   }
 
   @Test
-  fun `effectiveSafetyBuffer applies offsets and clamps safely`() {
+  fun `effectiveSafetyBuffer applies offsets without clamping arbitrary percentages`() {
     assertEquals(0.005, QuickTradeCalculator.effectiveSafetyBuffer(0.0), 1e-9)
     assertEquals(0.0015, QuickTradeCalculator.effectiveSafetyBuffer(-0.35), 1e-9)
     assertEquals(0.010, QuickTradeCalculator.effectiveSafetyBuffer(0.50), 1e-9)
-    assertEquals(0.0, QuickTradeCalculator.effectiveSafetyBuffer(-5.0), 1e-9)
-    assertEquals(0.025, QuickTradeCalculator.effectiveSafetyBuffer(10.0), 1e-9)
+    assertEquals(-0.045, QuickTradeCalculator.effectiveSafetyBuffer(-5.0), 1e-9)
+    assertEquals(0.105, QuickTradeCalculator.effectiveSafetyBuffer(10.0), 1e-9)
     assertEquals(0.005, QuickTradeCalculator.effectiveSafetyBuffer(Double.NaN), 1e-9)
+    assertEquals(0.005, QuickTradeCalculator.effectiveSafetyBuffer(Double.POSITIVE_INFINITY), 1e-9)
+  }
+
+  @Test
+  fun `extreme uncapped safetyBuffer offsets reject safely without exceptions`() {
+    val entry = 90_000.0
+    val longSl = 89_100.0 // 1% SL
+
+    // Extreme negative offset drives denominator <= 0 -> safely Rejected
+    val negOutcome =
+      QuickTradeCalculator.calculate(
+        OrderCalculationRequest(
+          balance = 1000.0,
+          riskPct = 1.0,
+          entryPrice = entry,
+          stopLossPrice = longSl,
+          contract = btcContract,
+          riskTiers = btcTiers,
+          safetyBuffer = QuickTradeCalculator.effectiveSafetyBuffer(-5.0),
+        )
+      )
+    assertTrue(negOutcome is CalculationOutcome.Rejected)
+
+    // Extreme positive offset drives leverage < 1x -> safely Rejected
+    val posOutcome =
+      QuickTradeCalculator.calculate(
+        OrderCalculationRequest(
+          balance = 1000.0,
+          riskPct = 1.0,
+          entryPrice = entry,
+          stopLossPrice = longSl,
+          contract = btcContract,
+          riskTiers = btcTiers,
+          safetyBuffer = QuickTradeCalculator.effectiveSafetyBuffer(150.0),
+        )
+      )
+    assertTrue(posOutcome is CalculationOutcome.Rejected)
+
+    // Preview helper reports null liq cleanly when denominator <= 0
+    val negPreview =
+      QuickTradeCalculator.estimatePreviewLiquidation(
+        entryPrice = entry,
+        stopLossPrice = longSl,
+        contract = btcContract,
+        riskTiers = btcTiers,
+        safetyBuffer = QuickTradeCalculator.effectiveSafetyBuffer(-5.0),
+      )
+    assertTrue(negPreview.liquidationPrice == null && negPreview.isSlCrossed)
+
+    // Preview helper plots SL crossing cleanly even when Validation #4 would reject
+    val crossOutcome =
+      QuickTradeCalculator.calculate(
+        OrderCalculationRequest(
+          balance = 1000.0,
+          riskPct = 1.0,
+          entryPrice = entry,
+          stopLossPrice = longSl,
+          contract = btcContract,
+          riskTiers = btcTiers,
+          safetyBuffer = QuickTradeCalculator.effectiveSafetyBuffer(-1.2),
+        )
+      )
+    val crossPreview =
+      QuickTradeCalculator.estimatePreviewLiquidation(
+        entryPrice = entry,
+        stopLossPrice = longSl,
+        contract = btcContract,
+        riskTiers = btcTiers,
+        safetyBuffer = QuickTradeCalculator.effectiveSafetyBuffer(-1.2),
+      )
+    assertTrue(crossOutcome is CalculationOutcome.Rejected)
+    assertTrue(crossPreview.liquidationPrice != null && crossPreview.isSlCrossed)
   }
 
   @Test
