@@ -673,6 +673,7 @@ private fun FloatingTradeAlertBanner(
         .fillMaxWidth()
         .liquidGlassSurface(
           shape = RoundedCornerShape(24.dp),
+          cornerRadius = 24.dp,
           tintColor = accent,
           tintAlpha = 0.22f,
           specularAccent = accent,
@@ -861,14 +862,6 @@ private fun QuickTradeHeader(
       val hasOpen = uiState.openPositions.isNotEmpty() || abs(uiState.totalUnrealizedPnl) > 0.0
       val pnl = uiState.totalUnrealizedPnl
       val pnlColor = if (pnl >= 0.0) tradingColors.longAccent else tradingColors.shortAccent
-      val balanceBg by
-        animateColorAsState(
-          targetValue =
-            if (hasOpen) pnlColor.copy(alpha = 0.12f)
-            else MaterialTheme.colorScheme.surfaceContainer,
-          animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-          label = "balance_pill_bg",
-        )
 
       Box(
         modifier =
@@ -1334,19 +1327,6 @@ private fun CompactThreeColumnForm(
       if (slVal < entryVal) TradeDirection.LONG else TradeDirection.SHORT
     } else null
 
-  // #3 Reactive subtle directional border on the form card
-  val formBorderColor by
-    animateColorAsState(
-      targetValue =
-        when (inferredDir) {
-          TradeDirection.LONG -> tradingColors.longAccent.copy(alpha = 0.42f)
-          TradeDirection.SHORT -> tradingColors.shortAccent.copy(alpha = 0.42f)
-          null -> MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)
-        },
-      animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-      label = "form_reactive_border",
-    )
-
   Box(
     modifier =
       Modifier.fillMaxWidth()
@@ -1645,17 +1625,18 @@ private fun CompactNumericBox(
   val focusRequester = remember { FocusRequester() }
   val tapInteraction = remember { MutableInteractionSource() }
 
+  val inputGlass = LocalLiquidGlassPalette.current
   Surface(
-    color = MaterialTheme.colorScheme.surface,
-    shape = RoundedCornerShape(16.dp),
+    color = inputGlass.tertiaryFill.copy(alpha = if (inputGlass.isLight) 0.72f else 0.46f),
+    shape = RoundedCornerShape(14.dp),
     modifier =
       Modifier.fillMaxWidth()
         .heightIn(min = 48.dp)
-        .clip(RoundedCornerShape(16.dp))
+        .clip(RoundedCornerShape(14.dp))
         .border(
-          width = 1.dp,
-          color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
-          shape = RoundedCornerShape(16.dp),
+          width = 0.75.dp,
+          color = inputGlass.separator.copy(alpha = 0.55f),
+          shape = RoundedCornerShape(14.dp),
         )
         .clickable(
           interactionSource = tapInteraction,

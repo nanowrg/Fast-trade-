@@ -182,35 +182,39 @@ fun OrderConfirmationModal(
             }
           }
         }
+        val modalGlass = com.example.ui.theme.LocalLiquidGlassPalette.current
         Surface(
-          color = MaterialTheme.colorScheme.surfaceContainer,
-          shape = RoundedCornerShape(20.dp),
+          color = modalGlass.tertiaryFill.copy(alpha = if (modalGlass.isLight) 0.58f else 0.40f),
+          shape = RoundedCornerShape(16.dp),
           modifier = Modifier.fillMaxWidth(),
         ) {
           Column(
             modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp),
           ) {
             ConfirmMetricRow(
               label = stringResource(R.string.modal_size_label),
               value = "${result.formattedSize} ${contract?.baseCoin ?: ""}".trim(),
             )
+            HorizontalDivider(thickness = 0.5.dp, color = modalGlass.separator.copy(alpha = 0.45f))
             ConfirmMetricRow(
               label = stringResource(R.string.modal_leverage_label),
               value = "${result.leverage}x (Isolated)",
               valueColor = MaterialTheme.colorScheme.primary,
             )
+            HorizontalDivider(thickness = 0.5.dp, color = modalGlass.separator.copy(alpha = 0.45f))
             ConfirmMetricRow(
               label = stringResource(R.string.modal_margin_label),
               value = "${QuickTradeCalculator.formatUsdt(result.marginUsed)} USDT",
             )
+            HorizontalDivider(thickness = 0.5.dp, color = modalGlass.separator.copy(alpha = 0.45f))
             ConfirmMetricRow(
               label = stringResource(R.string.modal_max_loss_label),
               value =
                 "${QuickTradeCalculator.formatUsdt(result.maxLossAtSl)} USDT (${String.format(Locale.US, "%.2f", result.riskPct)}%)",
               valueColor = tradingColors.shortAccent,
             )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
+            HorizontalDivider(thickness = 0.7.dp, color = modalGlass.separator.copy(alpha = 0.65f))
             ConfirmMetricRow(
               label = stringResource(R.string.modal_liquidation_label),
               value = liqFormatted,

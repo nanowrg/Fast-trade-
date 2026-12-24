@@ -424,13 +424,13 @@ fun OpenPositionCard(
           specularAccent = if (analytics.isSlProtected) tradingColors.longAccent else pnlColor,
         )
         .pulsingGlowBorder(
-          color = pnlColor,
+          color = tradingColors.consoleWarn,
           cornerRadius = 28.dp,
-          isActive = true,
-          strokeWidth = 1.2.dp,
-          minAlpha = 0.10f,
-          maxAlpha = 0.38f,
-          durationMs = 2200,
+          isActive = !analytics.isSlProtected,
+          strokeWidth = 1.3.dp,
+          minAlpha = 0.14f,
+          maxAlpha = 0.52f,
+          durationMs = 1900,
         )
         // Subtle 2.5dp vertical PnL state strip along the left edge
         .drawBehind {

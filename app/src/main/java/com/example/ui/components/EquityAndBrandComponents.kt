@@ -233,6 +233,7 @@ fun AccountEquityCurveCard(
         .fillMaxWidth()
         .liquidGlassSurface(
           shape = cardShape,
+          cornerRadius = 30.dp,
           specularAccent = if (expanded) trendColor else null,
         )
         .pulsingGlowBorder(

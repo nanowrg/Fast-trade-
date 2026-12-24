@@ -90,6 +90,8 @@ import com.example.R
 import com.example.domain.model.AppIconStyle
 import com.example.domain.model.ExchangeId
 import com.example.ui.components.ExchangeBrandEmblem
+import com.example.ui.components.IosSegmentedControl
+import com.example.ui.components.IosToggleSwitch
 import com.example.ui.components.LiquidGlassAmbientBackdrop
 import com.example.ui.components.PulsingStatusDot
 import com.example.ui.components.exchangeBrandColor
@@ -98,6 +100,7 @@ import com.example.ui.components.pulsingGlowBorder
 import com.example.ui.components.springPress
 import com.example.ui.components.terminalAmbientGlow
 import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.LocalLiquidGlassPalette
 import com.example.ui.theme.LocalTradingColors
 import com.example.ui.theme.TerminalThemePreset
 import com.example.ui.theme.TerminalThemes
@@ -235,51 +238,33 @@ fun SettingsScreen(
               )
             }
 
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-              ExchangeId.entries.forEach { ex ->
-                val selected = ex == uiState.selectedExchange
-                val brandColor = exchangeBrandColor(ex, uiState.selectedTheme.isLight)
-                Surface(
+            val exchangeItems = remember { ExchangeId.entries }
+            IosSegmentedControl(
+              items = exchangeItems,
+              selectedIndex = exchangeItems.indexOf(uiState.selectedExchange).coerceAtLeast(0),
+              onSelect = { _, ex -> onSelectExchange(ex) },
+              itemTestTag = { ex -> "settings_exchange_${ex.id}" },
+            ) { ex, selected ->
+              val brandColor = exchangeBrandColor(ex, uiState.selectedTheme.isLight)
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+                modifier = Modifier.padding(horizontal = 10.dp),
+              ) {
+                ExchangeBrandEmblem(
+                  exchange = ex,
+                  brandColor = brandColor,
+                  size = 19.dp,
+                )
+                Spacer(modifier = Modifier.width(7.dp))
+                Text(
+                  text = ex.displayName,
+                  style = MaterialTheme.typography.labelLarge,
+                  fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                   color =
-                    if (selected) brandColor.copy(alpha = 0.16f)
-                    else MaterialTheme.colorScheme.surfaceContainer,
-                  shape = CircleShape,
-                  modifier =
-                    Modifier.weight(1f)
-                      .heightIn(min = 48.dp)
-                      .clip(CircleShape)
-                      .border(
-                        width = if (selected) 2.dp else 1.dp,
-                        color =
-                          if (selected) brandColor
-                          else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
-                        shape = CircleShape,
-                      )
-                      .clickable { onSelectExchange(ex) }
-                      .testTag("settings_exchange_${ex.id}"),
-                ) {
-                  Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center,
-                    modifier = Modifier.padding(horizontal = 10.dp),
-                  ) {
-                    ExchangeBrandEmblem(
-                      exchange = ex,
-                      brandColor = brandColor,
-                      size = 20.dp,
-                    )
-                    Spacer(modifier = Modifier.width(7.dp))
-                    Text(
-                      text = ex.displayName,
-                      style = MaterialTheme.typography.labelLarge,
-                      fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                      color = brandColor,
-                    )
-                  }
-                }
+                    if (selected) brandColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                  maxLines = 1,
+                )
               }
             }
           }
@@ -508,87 +493,108 @@ fun SettingsScreen(
           }
         }
 
-        // Section 3: Trade Alerts (Position Open & Stop Loss Close)
+        // Section 3: iOS Inset Grouped Preferences (Trade Alerts + Continuous 24/7 Sync)
+        val glassPalette = LocalLiquidGlassPalette.current
         Box(
           modifier =
             Modifier.fillMaxWidth()
               .liquidGlassSurface(shape = RoundedCornerShape(28.dp)),
         ) {
-          Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-          ) {
+          Column(modifier = Modifier.fillMaxWidth()) {
             Row(
-              modifier = Modifier.weight(1f).padding(end = 12.dp),
+              modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
               verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(10.dp),
+              horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-              Icon(
-                imageVector = Icons.Rounded.NotificationsActive,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-              )
-              Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                  text = stringResource(R.string.settings_alerts_title),
-                  style = MaterialTheme.typography.titleMedium,
-                  fontWeight = FontWeight.Bold,
-                )
-                Text(
-                  text = "Avisar al abrir operación o al cerrarse por Stop Loss",
-                  style = MaterialTheme.typography.bodySmall,
-                  color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+              Row(
+                modifier = Modifier.weight(1f).padding(end = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+              ) {
+                Box(
+                  contentAlignment = Alignment.Center,
+                  modifier =
+                    Modifier.size(32.dp)
+                      .clip(RoundedCornerShape(9.dp))
+                      .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
+                ) {
+                  Icon(
+                    imageVector = Icons.Rounded.NotificationsActive,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp),
+                  )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                  Text(
+                    text = stringResource(R.string.settings_alerts_title),
+                    style = MaterialTheme.typography.titleMedium,
+                  )
+                  Text(
+                    text = "Avisar al abrir operación o al cerrarse por Stop Loss",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                }
               }
+              IosToggleSwitch(
+                checked = uiState.alertsEnabled,
+                onCheckedChange = onToggleAlerts,
+                modifier = Modifier.testTag("settings_alerts_switch"),
+              )
             }
-            Switch(
-              checked = uiState.alertsEnabled,
-              onCheckedChange = onToggleAlerts,
-              modifier = Modifier.testTag("settings_alerts_switch"),
-            )
-          }
-        }
 
-        // Section 3b: Continuous 24/7 Background Equity Curve Sync
-        Box(
-          modifier =
-            Modifier.fillMaxWidth()
-              .liquidGlassSurface(shape = RoundedCornerShape(28.dp)),
-        ) {
-          Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-          ) {
-            Row(
-              modifier = Modifier.weight(1f).padding(end = 12.dp),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-              Icon(
-                imageVector = Icons.Rounded.Sync,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-              )
-              Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                  text = "Historial continuo (24/7)",
-                  style = MaterialTheme.typography.titleMedium,
-                  fontWeight = FontWeight.Bold,
-                )
-                Text(
-                  text = "Guardar snapshots de balance cada 15 min aunque cierres la app",
-                  style = MaterialTheme.typography.bodySmall,
-                  color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-              }
-            }
-            Switch(
-              checked = uiState.backgroundSyncEnabled,
-              onCheckedChange = onToggleBackgroundSync,
-              modifier = Modifier.testTag("settings_background_sync_switch"),
+            // Authentic iOS inset hairline separator aligned with text start
+            Box(
+              modifier =
+                Modifier.fillMaxWidth()
+                  .padding(start = 60.dp, end = 16.dp)
+                  .height(0.6.dp)
+                  .background(glassPalette.separator.copy(alpha = 0.6f))
             )
+
+            Row(
+              modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+              Row(
+                modifier = Modifier.weight(1f).padding(end = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+              ) {
+                Box(
+                  contentAlignment = Alignment.Center,
+                  modifier =
+                    Modifier.size(32.dp)
+                      .clip(RoundedCornerShape(9.dp))
+                      .background(tradingColors.longAccent.copy(alpha = 0.16f)),
+                ) {
+                  Icon(
+                    imageVector = Icons.Rounded.Sync,
+                    contentDescription = null,
+                    tint = tradingColors.longAccent,
+                    modifier = Modifier.size(18.dp),
+                  )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                  Text(
+                    text = "Historial continuo (24/7)",
+                    style = MaterialTheme.typography.titleMedium,
+                  )
+                  Text(
+                    text = "Guardar snapshots de balance cada 15 min aunque cierres la app",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                }
+              }
+              IosToggleSwitch(
+                checked = uiState.backgroundSyncEnabled,
+                onCheckedChange = onToggleBackgroundSync,
+                modifier = Modifier.testTag("settings_background_sync_switch"),
+              )
+            }
           }
         }
 
@@ -1455,29 +1461,26 @@ private fun LiquidationDistanceSettingsCard(
         )
       }
 
-      // Live BTC Real-Price Example Box
+      // Live BTC Real-Price Example Box (concentric inner radius: 28dp outer - 14dp pad ≈ 16dp)
+      val innerGlass = LocalLiquidGlassPalette.current
       Surface(
-        color = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(22.dp),
+        color = innerGlass.tertiaryFill.copy(alpha = if (innerGlass.isLight) 0.52f else 0.36f),
+        shape = RoundedCornerShape(16.dp),
         modifier =
           Modifier.fillMaxWidth()
             .border(
-              1.dp,
-              MaterialTheme.colorScheme.outline.copy(alpha = 0.24f),
-              RoundedCornerShape(22.dp),
+              0.75.dp,
+              innerGlass.separator.copy(alpha = 0.5f),
+              RoundedCornerShape(16.dp),
             )
             .testTag("liq_btc_example_box"),
       ) {
         Column(
-          modifier = Modifier.fillMaxWidth().padding(14.dp),
+          modifier = Modifier.fillMaxWidth().padding(12.dp),
           verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-          ) {
-            Column(modifier = Modifier.weight(1f)) {
+          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column {
               Text(
                 text = "Ejemplo real BTCUSDT",
                 style = MaterialTheme.typography.labelLarge,
@@ -1487,46 +1490,30 @@ private fun LiquidationDistanceSettingsCard(
                 text =
                   "${if (isLiveBtc) "En vivo" else "Ref."} Entry $${com.example.domain.math.QuickTradeCalculator.formatPrice(btcEntry, 1)} · SL ${if (previewDirection == com.example.domain.model.TradeDirection.LONG) "-1%" else "+1%"} ($${com.example.domain.math.QuickTradeCalculator.formatPrice(btcSl, 1)})",
                 fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 9.5.sp,
+                fontSize = 10.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
               )
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-              com.example.domain.model.TradeDirection.entries.forEach { dir ->
-                val sel = dir == previewDirection
-                val dColor =
-                  if (dir == com.example.domain.model.TradeDirection.LONG) tradingColors.longAccent
-                  else tradingColors.shortAccent
-                Surface(
-                  color = if (sel) dColor.copy(alpha = 0.18f) else tradingColors.cardElevated,
-                  shape = CircleShape,
-                  modifier =
-                    Modifier.heightIn(min = 48.dp)
-                      .clip(CircleShape)
-                      .border(
-                        1.dp,
-                        if (sel) dColor else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
-                        CircleShape,
-                      )
-                      .clickable { previewDirection = dir },
-                ) {
-                  Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.padding(horizontal = 10.dp),
-                  ) {
-                    Text(
-                      text = dir.label,
-                      fontFamily = JetBrainsMonoFontFamily,
-                      fontSize = 9.5.sp,
-                      fontWeight = FontWeight.Bold,
-                      color = if (sel) dColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                  }
-                }
-              }
+            val dirItems = remember { com.example.domain.model.TradeDirection.entries }
+            IosSegmentedControl(
+              items = dirItems,
+              selectedIndex = dirItems.indexOf(previewDirection).coerceAtLeast(0),
+              onSelect = { _, dir -> previewDirection = dir },
+              containerHeight = 48.dp,
+            ) { dir, sel ->
+              val dColor =
+                if (dir == com.example.domain.model.TradeDirection.LONG) tradingColors.longAccent
+                else tradingColors.shortAccent
+              Text(
+                text = dir.label,
+                fontFamily = JetBrainsMonoFontFamily,
+                fontSize = 11.sp,
+                fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
+                color = if (sel) dColor else MaterialTheme.colorScheme.onSurfaceVariant,
+              )
             }
           }
 

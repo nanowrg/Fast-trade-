@@ -72,6 +72,7 @@ fun TelemetrySquircleCard(
         .fillMaxWidth()
         .liquidGlassSurface(
           shape = shape,
+          cornerRadius = cornerRadius,
           tintColor = backgroundColor,
           tintAlpha = if (backgroundColor != null) 0.16f else 0f,
           borderWidth = borderWidth,

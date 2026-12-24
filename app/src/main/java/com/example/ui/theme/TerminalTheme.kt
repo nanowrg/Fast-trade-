@@ -91,53 +91,101 @@ object TerminalThemes {
           ),
         previewSwatches = listOf(Color(0xFF060706), Color(0xFF62D867), Color(0xFFDF5753)),
       ),
-      // 0b. ios_liquid_light (adaptive frosted pearl glass)
+      // 0b. ios_liquid_light (official Apple HIG Light Mode semantic colors)
       TerminalThemePreset(
         id = "ios_liquid_light",
-        displayName = "Liquid Glass Light",
+        displayName = "iOS Light",
         isLight = true,
         colorScheme =
           lightColorScheme(
-            primary = Color(0xFF1EB954),
+            primary = Color(0xFF007AFF), // systemBlue (Light)
             onPrimary = Color(0xFFFFFFFF),
-            primaryContainer = Color(0xFFD9F6E2),
-            onPrimaryContainer = Color(0xFF0B3B1B),
-            secondary = Color(0xFF007AFF),
+            primaryContainer = Color(0xFFE1F0FF),
+            onPrimaryContainer = Color(0xFF002E66),
+            secondary = Color(0xFF34C759), // systemGreen (Light)
             onSecondary = Color(0xFFFFFFFF),
-            secondaryContainer = Color(0xFFE3F0FF),
-            onSecondaryContainer = Color(0xFF002A5C),
-            tertiary = Color(0xFF34C759),
+            secondaryContainer = Color(0xFFDCF6E3),
+            onSecondaryContainer = Color(0xFF0A3B18),
+            tertiary = Color(0xFFFF9500), // systemOrange (Light)
             onTertiary = Color(0xFFFFFFFF),
-            background = Color(0xFFF2F4F8),
-            onBackground = Color(0xFF0E1116),
-            surface = Color(0xFFF8F9FC),
-            onSurface = Color(0xFF0E1116),
-            surfaceVariant = Color(0xFFE8ECF4),
-            onSurfaceVariant = Color(0xFF5D6675),
-            surfaceContainer = Color(0xFFFFFFFF),
-            surfaceContainerHigh = Color(0xFFF0F3F8),
-            outline = Color(0xFFC5CDD9),
-            error = Color(0xFFFF3B30),
+            background = Color(0xFFF2F2F7), // systemGroupedBackground
+            onBackground = Color(0xFF000000), // label
+            surface = Color(0xFFFFFFFF), // systemBackground
+            onSurface = Color(0xFF000000), // label
+            surfaceVariant = Color(0xFFE5E5EA), // systemGray5
+            onSurfaceVariant = Color(0x993C3C43), // secondaryLabel
+            surfaceContainer = Color(0xFFFFFFFF), // secondarySystemGroupedBackground
+            surfaceContainerHigh = Color(0xFFF2F2F7), // tertiarySystemGroupedBackground
+            outline = Color(0x4A3C3C43), // separator
+            error = Color(0xFFFF3B30), // systemRed (Light)
             onError = Color(0xFFFFFFFF),
           ),
         tradingColors =
           TradingSemanticColors(
-            longAccent = Color(0xFF1FB850),
+            longAccent = Color(0xFF34C759), // systemGreen (Light)
             onLongAccent = Color(0xFFFFFFFF),
-            shortAccent = Color(0xFFE53935),
+            shortAccent = Color(0xFFFF3B30), // systemRed (Light)
             onShortAccent = Color(0xFFFFFFFF),
             executeRed = Color(0xFFFF3B30),
             onExecuteRed = Color(0xFFFFFFFF),
-            consoleBackground = Color(0xFFEAEEF5),
-            consoleText = Color(0xFF0E1116),
+            consoleBackground = Color(0xFFF2F2F7),
+            consoleText = Color(0xFF000000),
             consoleInfo = Color(0xFF007AFF),
-            consoleWarn = Color(0xFFD97706),
-            consoleSuccess = Color(0xFF1FB850),
-            consoleError = Color(0xFFE53935),
-            goldFavorite = Color(0xFFF59E0B),
+            consoleWarn = Color(0xFFFF9500),
+            consoleSuccess = Color(0xFF34C759),
+            consoleError = Color(0xFFFF3B30),
+            goldFavorite = Color(0xFFFFCC00),
             cardElevated = Color(0xFFFFFFFF),
           ),
-        previewSwatches = listOf(Color(0xFFF2F4F8), Color(0xFF1FB850), Color(0xFF007AFF)),
+        previewSwatches = listOf(Color(0xFFF2F2F7), Color(0xFF007AFF), Color(0xFF34C759)),
+      ),
+      // 0c. ios_dark (official Apple HIG OLED Dark Mode semantic colors)
+      TerminalThemePreset(
+        id = "ios_dark",
+        displayName = "iOS Dark",
+        isLight = false,
+        colorScheme =
+          darkColorScheme(
+            primary = Color(0xFF0A84FF), // systemBlue (Dark)
+            onPrimary = Color(0xFFFFFFFF),
+            primaryContainer = Color(0xFF102A4A),
+            onPrimaryContainer = Color(0xFFD6E9FF),
+            secondary = Color(0xFF30D158), // systemGreen (Dark)
+            onSecondary = Color(0xFF00260B),
+            secondaryContainer = Color(0xFF14351D),
+            onSecondaryContainer = Color(0xFFC8F7D3),
+            tertiary = Color(0xFFFF9F0A), // systemOrange (Dark)
+            onTertiary = Color(0xFF2E1A00),
+            background = Color(0xFF000000), // systemBackground / systemGroupedBackground
+            onBackground = Color(0xFFFFFFFF), // label
+            surface = Color(0xFF0A0A0C),
+            onSurface = Color(0xFFFFFFFF), // label
+            surfaceVariant = Color(0xFF2C2C2E), // tertiarySystemGroupedBackground
+            onSurfaceVariant = Color(0x99EBEBF5), // secondaryLabel
+            surfaceContainer = Color(0xFF1C1C1E), // secondarySystemGroupedBackground
+            surfaceContainerHigh = Color(0xFF2C2C2E), // elevated surface
+            outline = Color(0x99545458), // separator
+            error = Color(0xFFFF453A), // systemRed (Dark)
+            onError = Color(0xFFFFFFFF),
+          ),
+        tradingColors =
+          TradingSemanticColors(
+            longAccent = Color(0xFF30D158), // systemGreen (Dark)
+            onLongAccent = Color(0xFF00240A),
+            shortAccent = Color(0xFFFF453A), // systemRed (Dark)
+            onShortAccent = Color(0xFFFFFFFF),
+            executeRed = Color(0xFFFF453A),
+            onExecuteRed = Color(0xFFFFFFFF),
+            consoleBackground = Color(0xFF0C0C0E),
+            consoleText = Color(0xFFFFFFFF),
+            consoleInfo = Color(0xFF0A84FF),
+            consoleWarn = Color(0xFFFF9F0A),
+            consoleSuccess = Color(0xFF30D158),
+            consoleError = Color(0xFFFF453A),
+            goldFavorite = Color(0xFFFFD60A),
+            cardElevated = Color(0xFF1C1C1E),
+          ),
+        previewSwatches = listOf(Color(0xFF000000), Color(0xFF0A84FF), Color(0xFF30D158)),
       ),
       // 1. nord (light)
       TerminalThemePreset(
