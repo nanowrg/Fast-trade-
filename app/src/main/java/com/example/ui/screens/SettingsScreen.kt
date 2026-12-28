@@ -97,6 +97,7 @@ import com.example.ui.components.PulsingStatusDot
 import com.example.ui.components.exchangeBrandColor
 import com.example.ui.components.liquidGlassSurface
 import com.example.ui.components.pulsingGlowBorder
+import com.example.ui.components.SettingsUpdateCard
 import com.example.ui.components.springPress
 import com.example.ui.components.terminalAmbientGlow
 import com.example.ui.theme.JetBrainsMonoFontFamily
@@ -105,6 +106,7 @@ import com.example.ui.theme.LocalTradingColors
 import com.example.ui.theme.TerminalThemePreset
 import com.example.ui.theme.TerminalThemes
 import com.example.ui.viewmodel.QuickTradeUiState
+import com.example.updater.AppUpdateUiState
 
 @Composable
 fun SettingsScreen(
@@ -129,6 +131,9 @@ fun SettingsScreen(
   onResetSafetyBufferOffset: () -> Unit = {},
   onSelectIconStyle: (AppIconStyle) -> Unit,
   onSelectTheme: (String) -> Unit,
+  updateUiState: AppUpdateUiState = AppUpdateUiState(),
+  onCheckUpdates: () -> Unit = {},
+  onOpenUpdateDialog: () -> Unit = {},
 ) {
   BackHandler(onBack = onBack)
 
@@ -874,6 +879,13 @@ fun SettingsScreen(
             }
           }
         }
+
+        // Section 6: Internal GitHub Releases Updater
+        SettingsUpdateCard(
+          updateState = updateUiState,
+          onCheckUpdates = onCheckUpdates,
+          onOpenUpdateDialog = onOpenUpdateDialog,
+        )
 
         Spacer(modifier = Modifier.height(12.dp))
       }

@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -69,6 +70,7 @@ class UserPreferencesRepository(private val context: Context) {
     val BITUNIX_SECRET_KEY = stringPreferencesKey("bitunix_secret_key")
     val BITGET_EQUITY_HISTORY = stringPreferencesKey("bitget_equity_history")
     val BITUNIX_EQUITY_HISTORY = stringPreferencesKey("bitunix_equity_history")
+    val LAST_UPDATE_CHECK_MS = longPreferencesKey("last_update_check_ms")
   }
 
   val selectedExchange: Flow<ExchangeId> =
@@ -99,6 +101,9 @@ class UserPreferencesRepository(private val context: Context) {
     context.quickTradeDataStore.data.map { prefs ->
       sanitizeSafetyBufferOffsetPct(prefs[Keys.SAFETY_BUFFER_OFFSET_PCT] ?: 0.0)
     }
+
+  val lastUpdateCheckMs: Flow<Long> =
+    context.quickTradeDataStore.data.map { prefs -> prefs[Keys.LAST_UPDATE_CHECK_MS] ?: 0L }
 
   val credentials: Flow<StoredCredentials> =
     context.quickTradeDataStore.data.map { prefs -> extractBitgetCreds(prefs) }
@@ -202,6 +207,12 @@ class UserPreferencesRepository(private val context: Context) {
     val safeValue = sanitizeSafetyBufferOffsetPct(offsetPct)
     context.quickTradeDataStore.edit { prefs ->
       prefs[Keys.SAFETY_BUFFER_OFFSET_PCT] = safeValue
+    }
+  }
+
+  suspend fun setLastUpdateCheckMs(timestampMs: Long) {
+    context.quickTradeDataStore.edit { prefs ->
+      prefs[Keys.LAST_UPDATE_CHECK_MS] = timestampMs.coerceAtLeast(0L)
     }
   }
 
