@@ -133,3 +133,28 @@ Los reportes de errores y sugerencias pueden compartirse mediante [Issues](https
 ## Aviso de riesgo
 
 El trading de futuros y el apalancamiento implican un alto riesgo de pérdida, incluida la pérdida total del capital. Fast Trade es una herramienta técnica, no ofrece asesoramiento financiero y no garantiza resultados. El usuario es responsable de revisar las órdenes, sus permisos API, límites de riesgo y condiciones del exchange antes de operar.
+
+---
+
+<!-- AUTO-UPDATE:START -->
+## Novedades y última compilación
+
+| Campo | Detalle |
+| --- | --- |
+| **Última versión** | `v1.0.9` |
+| **Última actualización** | 2026-12-28 19:36 UTC |
+| **Origen de compilación** | Automática (`manual`) |
+| **Descargas** | [Releases de nanowrg/Fast-trade-](https://github.com/nanowrg/Fast-trade-/releases/latest) |
+
+### Cambios recientes
+
+- `2026-12-24` · feat(settings): remove rigid bounds on safety buffer offset and enhance preview (`4e3d22c`)
+- `2026-12-24` · refactor(ui): update liquid glass surfaces and theme presets (`1b47de4`)
+- `2026-12-23` · feat(ui): enhance terminal visual effects and liquid glass surfaces (`0ac5323`)
+- `2026-12-22` · feat(trading): add adjustable safety buffer offset configuration and controls (`2e58f59`)
+- `2026-12-20` · refactor: optimize network clients and chart rendering performance (`da66b3a`)
+- `2026-12-20` · feat: add market kline endpoints and credential sanitization (`2e02919`)
+- `2026-12-07` · docs: add professional Fast Trade README (`746ef31`)
+- `2026-12-07` · Add GitHub Actions workflow for building APK (`9000132`)
+
+<!-- AUTO-UPDATE:END -->
