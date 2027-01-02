@@ -7,29 +7,47 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.OpenInFull
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -48,29 +66,37 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.domain.math.PositionAnalytics
 import com.example.domain.math.PositionChartMath
 import com.example.domain.math.PositionMetricsCalculator
 import com.example.domain.math.QuickTradeCalculator
 import com.example.domain.model.CandlePoint
 import com.example.domain.model.ChartTimeframe
+import com.example.domain.model.ExchangeId
 import com.example.domain.model.OpenPosition
 import com.example.domain.model.PositionPricePoint
 import com.example.domain.model.TradeDirection
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalTradingColors
+import java.math.BigDecimal
+import java.math.RoundingMode
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -117,16 +143,26 @@ fun PositionLevelChart(
   expanded: Boolean,
   onTimeframeSelected: (ChartTimeframe) -> Unit,
   modifier: Modifier = Modifier,
+  customHeight: Dp? = null,
+  onExpandFullscreen: (() -> Unit)? = null,
+  isFullscreenMode: Boolean = false,
 ) {
   val tradingColors = LocalTradingColors.current
   val haptics = LocalHapticFeedback.current
   val density = LocalDensity.current
 
   var fitAllLevels by rememberSaveable(position.id) { mutableStateOf(false) }
+  var visibleCandleCount by
+    rememberSaveable(position.id, isFullscreenMode) {
+      mutableIntStateOf(if (isFullscreenMode) 68 else if (expanded) 58 else 46)
+    }
+  var pinchFloatCount by remember(position.id, isFullscreenMode) { mutableFloatStateOf(visibleCandleCount.toFloat()) }
 
+  val targetChartHeight =
+    customHeight ?: if (expanded) 320.dp else 215.dp
   val chartHeight by
     animateDpAsState(
-      targetValue = if (expanded) 242.dp else 142.dp,
+      targetValue = targetChartHeight,
       animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
       label = "position_chart_height",
     )
@@ -135,6 +171,7 @@ fun PositionLevelChart(
   val bePrice = position.breakEvenPrice?.takeIf { it > 0.0 }
   val slPrice = position.stopLossPrice?.takeIf { it > 0.0 }
   val tpPrice = position.takeProfitPrice?.takeIf { it > 0.0 }
+  val liqPrice = position.liquidationPrice?.takeIf { it > 0.0 }
 
   val liveCandles =
     remember(candles, markPrice) {
@@ -169,6 +206,7 @@ fun PositionLevelChart(
     if (isPastBe || analytics.isSlAboveBe) tradingColors.longAccent else tradingColors.consoleInfo
   val entryColor = MaterialTheme.colorScheme.onSurface
   val tpColor = tradingColors.longAccent
+  val liqColor = tradingColors.consoleWarn
   val bullColor = tradingColors.longAccent
   val bearColor = tradingColors.shortAccent
 
@@ -188,16 +226,17 @@ fun PositionLevelChart(
       list
     }
 
-  // Visible slice: compact shows last 42 candles for bold readability; expanded shows all 64
+  // Visible slice controlled by 2-finger pinch-to-zoom (16..100 candles)
+  val effectiveCandleCount = visibleCandleCount.coerceIn(16, 100)
   val visibleCandles =
-    remember(liveCandles, expanded) {
-      val target = if (expanded) 64 else 42
-      if (liveCandles.size > target) liveCandles.takeLast(target) else liveCandles
+    remember(liveCandles, effectiveCandleCount) {
+      if (liveCandles.size > effectiveCandleCount) liveCandles.takeLast(effectiveCandleCount)
+      else liveCandles
     }
 
   // Viewport bounds with realistic Auto scaling vs full SL-TP framing
   val viewport =
-    remember(visibleCandles, position.entryPrice, bePrice, slPrice, tpPrice, markPrice, fitAllLevels, expanded) {
+    remember(visibleCandles, position.entryPrice, bePrice, slPrice, tpPrice, liqPrice, markPrice, fitAllLevels, expanded, isFullscreenMode) {
       val sourceCandles =
         if (visibleCandles.isNotEmpty()) visibleCandles
         else {
@@ -210,7 +249,7 @@ fun PositionLevelChart(
         position = position,
         markPrice = markPrice,
         fitAllLevels = fitAllLevels,
-        targetTickCount = if (expanded) 5 else 3,
+        targetTickCount = if (isFullscreenMode) 7 else if (expanded) 5 else 4,
       )
     }
 
@@ -219,7 +258,7 @@ fun PositionLevelChart(
 
   // Levels strictly inside the visible plot (for horizontal lines + left tags)
   val levelLines =
-    remember(position.entryPrice, bePrice, slPrice, tpPrice, beLabel, slColor, beColor, entryColor, tpColor, analytics.isSlProtected, minPrice, maxPrice) {
+    remember(position.entryPrice, bePrice, slPrice, tpPrice, liqPrice, beLabel, slColor, beColor, entryColor, tpColor, liqColor, analytics.isSlProtected, minPrice, maxPrice) {
       buildList {
         tpPrice?.takeIf { it in minPrice..maxPrice }?.let {
           add(AxisLevelSpec(id = "TP", tag = "TP", price = it, color = tpColor, priority = 2))
@@ -245,6 +284,17 @@ fun PositionLevelChart(
               color = slColor,
               isPrimary = analytics.isSlProtected,
               priority = 2,
+            )
+          )
+        }
+        liqPrice?.takeIf { it in minPrice..maxPrice }?.let {
+          add(
+            AxisLevelSpec(
+              id = "LIQ",
+              tag = "LIQ",
+              price = it,
+              color = liqColor,
+              priority = 4,
             )
           )
         }
@@ -283,13 +333,14 @@ fun PositionLevelChart(
   val latestMax by rememberUpdatedState(maxPrice)
   val latestLevels by rememberUpdatedState(levelLines)
   val latestCandles by rememberUpdatedState(visibleCandles)
+  val latestMaxCandles by rememberUpdatedState(liveCandles.size.coerceAtLeast(32).coerceAtMost(100))
 
-  val timeAxisHeightDp = if (expanded && visibleCandles.isNotEmpty()) 17.dp else 0.dp
-  val padTopPx = with(density) { 10.dp.toPx() }
-  val padBottomPx = with(density) { (if (expanded) 10.dp else 8.dp).toPx() }
-  val plotRightMarginPx = with(density) { 12.dp.toPx() }
+  val timeAxisHeightDp = if (visibleCandles.size >= 4) 19.dp else 0.dp
+  val padTopPx = with(density) { 12.dp.toPx() }
+  val padBottomPx = with(density) { (if (expanded || isFullscreenMode) 12.dp else 10.dp).toPx() }
+  val plotRightMarginPx = with(density) { 14.dp.toPx() }
   val plotLeftMarginPx = with(density) { 6.dp.toPx() }
-  val minBadgeGapPx = with(density) { 15.dp.toPx() }
+  val minBadgeGapPx = with(density) { 18.dp.toPx() }
 
   fun yForPrice(price: Double, plotH: Float): Float {
     val usableH = (plotH - padTopPx - padBottomPx).coerceAtLeast(1f)
@@ -352,62 +403,62 @@ fun PositionLevelChart(
       }
     }
 
-  val labelGutterWidth = 78.dp
+  val labelGutterWidth = 92.dp
   val timeFormatter =
     remember(timeframe) {
       SimpleDateFormat(if (timeframe == ChartTimeframe.H1) "dd/MM HH:mm" else "HH:mm", Locale.US)
     }
   val shortTimeFormatter = remember { SimpleDateFormat("HH:mm", Locale.US) }
 
-  val chartBgTop = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.92f)
-  val chartBgBottom = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)
+  val chartBgTop = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.96f)
+  val chartBgBottom = MaterialTheme.colorScheme.surface.copy(alpha = 0.98f)
   val gridColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f)
-  val borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f)
+  val borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.24f)
 
   Column(
     modifier = modifier.fillMaxWidth().testTag("position_level_chart_${position.symbol}"),
-    verticalArrangement = Arrangement.spacedBy(4.dp),
+    verticalArrangement = Arrangement.spacedBy(5.dp),
   ) {
-    // Slim top control bar: Timeframes + Auto/Niveles scale toggle
+    // Slim top control bar: Timeframes + Auto/Niveles scale toggle + Expandir fullscreen button
     Row(
       modifier = Modifier.fillMaxWidth(),
       horizontalArrangement = Arrangement.SpaceBetween,
       verticalAlignment = Alignment.CenterVertically,
     ) {
       Row(
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
         ChartTimeframe.entries.forEach { tf ->
           val selected = tf == timeframe
           val bg =
-            if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
-            else Color.Transparent
+            if (selected) tradingColors.longAccent.copy(alpha = 0.20f)
+            else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.42f)
           val fg =
-            if (selected) MaterialTheme.colorScheme.primary
+            if (selected) tradingColors.longAccent
             else MaterialTheme.colorScheme.onSurfaceVariant
           val strokeColor =
-            if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.48f)
-            else Color.Transparent
+            if (selected) tradingColors.longAccent.copy(alpha = 0.58f)
+            else MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)
 
           Box(
             contentAlignment = Alignment.Center,
             modifier =
               Modifier.minimumInteractiveComponentSize()
-                .clip(RoundedCornerShape(8.dp))
+                .clip(CircleShape)
                 .background(bg)
-                .border(0.8.dp, strokeColor, RoundedCornerShape(8.dp))
+                .border(0.9.dp, strokeColor, CircleShape)
                 .clickable {
                   haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                   onTimeframeSelected(tf)
                 }
-                .padding(horizontal = 8.dp, vertical = 4.dp)
+                .padding(horizontal = 10.dp, vertical = 5.dp)
                 .testTag("chart_tf_${tf.label}_${position.symbol}"),
           ) {
             Text(
               text = tf.label,
               fontFamily = JetBrainsMonoFontFamily,
-              fontSize = 9.5.sp,
+              fontSize = 10.sp,
               fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
               color = fg,
               maxLines = 1,
@@ -416,40 +467,69 @@ fun PositionLevelChart(
         }
       }
 
-      val hasLevelsToZoom = slPrice != null || tpPrice != null
-      if (hasLevelsToZoom) {
-        val zoomBg =
-          if (fitAllLevels) tradingColors.consoleInfo.copy(alpha = 0.16f)
-          else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f)
-        val zoomFg =
-          if (fitAllLevels) tradingColors.consoleInfo
-          else MaterialTheme.colorScheme.onSurfaceVariant
-        val zoomBorder =
-          if (fitAllLevels) tradingColors.consoleInfo.copy(alpha = 0.48f)
-          else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+      Row(
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        val hasLevelsToZoom = slPrice != null || tpPrice != null
+        if (hasLevelsToZoom) {
+          val zoomBg =
+            if (fitAllLevels) tradingColors.consoleInfo.copy(alpha = 0.18f)
+            else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.52f)
+          val zoomFg =
+            if (fitAllLevels) tradingColors.consoleInfo
+            else MaterialTheme.colorScheme.onSurfaceVariant
+          val zoomBorder =
+            if (fitAllLevels) tradingColors.consoleInfo.copy(alpha = 0.52f)
+            else MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)
 
-        Box(
-          contentAlignment = Alignment.Center,
-          modifier =
-            Modifier.minimumInteractiveComponentSize()
-              .clip(CircleShape)
-              .background(zoomBg)
-              .border(0.8.dp, zoomBorder, CircleShape)
-              .clickable {
-                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                fitAllLevels = !fitAllLevels
-              }
-              .padding(horizontal = 9.dp, vertical = 4.dp)
-              .testTag("chart_scale_toggle_${position.symbol}"),
-        ) {
-          Text(
-            text = if (fitAllLevels) "Niveles" else "Auto",
-            fontFamily = JetBrainsMonoFontFamily,
-            fontSize = 9.sp,
-            fontWeight = FontWeight.Bold,
-            color = zoomFg,
-            maxLines = 1,
-          )
+          Box(
+            contentAlignment = Alignment.Center,
+            modifier =
+              Modifier.minimumInteractiveComponentSize()
+                .clip(CircleShape)
+                .background(zoomBg)
+                .border(0.9.dp, zoomBorder, CircleShape)
+                .clickable {
+                  haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                  fitAllLevels = !fitAllLevels
+                }
+                .padding(horizontal = 10.dp, vertical = 5.dp)
+                .testTag("chart_scale_toggle_${position.symbol}"),
+          ) {
+            Text(
+              text = if (fitAllLevels) "Niveles" else "Auto",
+              fontFamily = JetBrainsMonoFontFamily,
+              fontSize = 9.5.sp,
+              fontWeight = FontWeight.Bold,
+              color = zoomFg,
+              maxLines = 1,
+            )
+          }
+        }
+
+        if (onExpandFullscreen != null) {
+          Box(
+            contentAlignment = Alignment.Center,
+            modifier =
+              Modifier.minimumInteractiveComponentSize()
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.56f))
+                .border(0.9.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.28f), CircleShape)
+                .clickable {
+                  haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                  onExpandFullscreen()
+                }
+                .padding(horizontal = 8.dp, vertical = 5.dp)
+                .testTag("chart_expand_fullscreen_${position.symbol}"),
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.OpenInFull,
+              contentDescription = "Ampliar gráfico",
+              tint = MaterialTheme.colorScheme.onSurface,
+              modifier = Modifier.size(13.dp),
+            )
+          }
         }
       }
     }
@@ -463,12 +543,12 @@ fun PositionLevelChart(
       modifier =
         Modifier.fillMaxWidth()
           .height(chartHeight)
-          .clip(RoundedCornerShape(14.dp))
+          .clip(RoundedCornerShape(16.dp))
           .background(chartBgBrush)
-          .border(1.dp, borderColor, RoundedCornerShape(14.dp)),
+          .border(1.dp, borderColor, RoundedCornerShape(16.dp)),
     ) {
       Row(modifier = Modifier.fillMaxSize()) {
-        // Left interactive Canvas plot area + optional bottom time axis
+        // Left interactive Canvas plot area + always-visible bottom time axis
         Column(
           modifier =
             Modifier.weight(1f)
@@ -479,6 +559,35 @@ fun PositionLevelChart(
             modifier =
               Modifier.fillMaxWidth()
                 .weight(1f)
+                .pointerInput(position.id) {
+                  // 2-finger pinch-to-zoom without interfering with 1-finger OHLC scrub
+                  awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    var pinchActive = false
+                    do {
+                      val event = awaitPointerEvent()
+                      val pressedCount = event.changes.count { it.pressed }
+                      if (pressedCount >= 2) {
+                        val zoom = event.calculateZoom()
+                        if (abs(zoom - 1f) > 0.01f) {
+                          if (!pinchActive) {
+                            pinchActive = true
+                            scrubState = null
+                            lastCrossedId = null
+                            pinchFloatCount = visibleCandleCount.toFloat()
+                          }
+                          val nextFloat = (pinchFloatCount / zoom).coerceIn(16f, latestMaxCandles.toFloat())
+                          pinchFloatCount = nextFloat
+                          val nextInt = nextFloat.roundToInt().coerceIn(16, latestMaxCandles)
+                          if (nextInt != visibleCandleCount) {
+                            visibleCandleCount = nextInt
+                          }
+                          event.changes.forEach { it.consume() }
+                        }
+                      }
+                    } while (event.changes.any { it.pressed })
+                  }
+                }
                 .pointerInput(position.id) {
                   detectTapGestures(
                     onTap = { offset ->
@@ -565,13 +674,13 @@ fun PositionLevelChart(
               remember(position.direction, tradingColors.longAccent) {
                 if (position.direction == TradeDirection.LONG) {
                   listOf(
-                    tradingColors.longAccent.copy(alpha = 0.14f),
-                    tradingColors.longAccent.copy(alpha = 0.03f),
+                    tradingColors.longAccent.copy(alpha = 0.09f),
+                    tradingColors.longAccent.copy(alpha = 0.015f),
                   )
                 } else {
                   listOf(
-                    tradingColors.longAccent.copy(alpha = 0.03f),
-                    tradingColors.longAccent.copy(alpha = 0.14f),
+                    tradingColors.longAccent.copy(alpha = 0.015f),
+                    tradingColors.longAccent.copy(alpha = 0.09f),
                   )
                 }
               }
@@ -678,26 +787,27 @@ fun PositionLevelChart(
                 }
               }
 
-              // 3. Real OHLC candlesticks + subtle bottom volume histogram
+              // 3. Real OHLC candlesticks + rounded bottom volume histogram
               if (count > 0) {
-                val volMaxHeight = h * 0.16f
-                val bodyWidth = (stepX * 0.66f).coerceIn(2.dp.toPx(), 9.dp.toPx())
-                val wickWidth = 1.dp.toPx().coerceAtMost(bodyWidth * 0.45f)
-                val minBodyH = 1.4.dp.toPx()
+                val volMaxHeight = h * 0.18f
+                val bodyWidth = (stepX * 0.72f).coerceIn(2.5.dp.toPx(), 12.dp.toPx())
+                val wickWidth = 1.2.dp.toPx().coerceAtMost(bodyWidth * 0.4f)
+                val minBodyH = 1.6.dp.toPx()
 
                 for (i in visibleCandles.indices) {
                   val c = visibleCandles[i]
                   val cx = candleCenterX(i)
                   val cColor = if (c.isBullish) bullColor else bearColor
 
-                  // Volume bar anchored at bottom
+                  // Volume bar anchored at bottom with softly rounded top
                   if (maxVol > 0.0 && c.volume > 0.0) {
                     val vNorm = (c.volume / maxVol).toFloat().coerceIn(0f, 1f)
-                    val vH = (vNorm * volMaxHeight).coerceAtLeast(1.dp.toPx())
-                    drawRect(
-                      color = cColor.copy(alpha = 0.22f),
+                    val vH = (vNorm * volMaxHeight).coerceAtLeast(1.5.dp.toPx())
+                    drawRoundRect(
+                      color = cColor.copy(alpha = 0.26f),
                       topLeft = Offset(cx - bodyWidth / 2f, h - vH),
                       size = Size(bodyWidth, vH),
+                      cornerRadius = CornerRadius(1.2.dp.toPx(), 1.2.dp.toPx()),
                     )
                   }
 
@@ -705,7 +815,7 @@ fun PositionLevelChart(
                   val highY = yForPrice(c.high, h)
                   val lowY = yForPrice(c.low, h)
                   drawLine(
-                    color = cColor.copy(alpha = 0.92f),
+                    color = cColor.copy(alpha = 0.94f),
                     start = Offset(cx, highY),
                     end = Offset(cx, lowY),
                     strokeWidth = wickWidth,
@@ -724,7 +834,7 @@ fun PositionLevelChart(
                     color = cColor,
                     topLeft = Offset(cx - bodyWidth / 2f, finalTop),
                     size = Size(bodyWidth, finalH),
-                    cornerRadius = CornerRadius(1.dp.toPx(), 1.dp.toPx()),
+                    cornerRadius = CornerRadius(1.2.dp.toPx(), 1.2.dp.toPx()),
                   )
                 }
               } else {
@@ -762,58 +872,69 @@ fun PositionLevelChart(
                 }
               }
 
-              // 4. Horizontal dashed reference lines (TP, BE/PE, Entry, SL)
+              // 4. Horizontal dashed reference lines (TP, BE/PE, Entry, SL, LIQ)
               for (lv in levelLines) {
                 val y = yForPrice(lv.price, h)
                 drawLine(
-                  color = lv.color.copy(alpha = if (lv.id == "ENTRY") 0.68f else 0.82f),
+                  color = lv.color.copy(alpha = if (lv.id == "ENTRY") 0.72f else 0.85f),
                   start = Offset(0f, y),
                   end = Offset(w, y),
-                  strokeWidth = if (lv.isPrimary) 1.5.dp.toPx() else 1.05.dp.toPx(),
+                  strokeWidth = if (lv.isPrimary) 1.5.dp.toPx() else 1.1.dp.toPx(),
                   pathEffect = if (lv.id == "SL" && analytics.isSlProtected) null else dashLevelEffect,
                 )
               }
 
-              // Opening execution diamond marker directly on the entry candle
+              // Subtle vertical dashed line + glowing hollow Entry circle marker on the opening candle
               if (count > 0) {
                 val ex = candleCenterX(entryCandleIdx)
-                val r = 4.dp.toPx()
-                diamondPath.reset()
-                diamondPath.moveTo(ex, entryY - r)
-                diamondPath.lineTo(ex + r, entryY)
-                diamondPath.lineTo(ex, entryY + r)
-                diamondPath.lineTo(ex - r, entryY)
-                diamondPath.close()
-                drawPath(path = diamondPath, color = surfaceBg)
-                drawPath(
-                  path = diamondPath,
-                  color = if (position.direction == TradeDirection.LONG) bullColor else bearColor,
-                  style = Stroke(width = 1.6.dp.toPx()),
+                val entryDotColor = if (position.direction == TradeDirection.LONG) bullColor else bearColor
+                drawLine(
+                  color = entryColor.copy(alpha = 0.22f),
+                  start = Offset(ex, 0f),
+                  end = Offset(ex, h),
+                  strokeWidth = 0.9.dp.toPx(),
+                  pathEffect = fineDash,
+                )
+                drawCircle(
+                  color = entryDotColor.copy(alpha = 0.28f),
+                  radius = 8.5.dp.toPx(),
+                  center = Offset(ex, entryY),
+                )
+                drawCircle(
+                  color = surfaceBg,
+                  radius = 4.8.dp.toPx(),
+                  center = Offset(ex, entryY),
+                )
+                drawCircle(
+                  color = entryDotColor,
+                  radius = 4.8.dp.toPx(),
+                  center = Offset(ex, entryY),
+                  style = Stroke(width = 2.dp.toPx()),
                 )
               }
 
-              // 5. Live Mark Price hairline & pulsing node at the right forming candle
+              // 5. Live Mark Price hairline & glowing node at the right forming candle
               drawLine(
-                color = activeLineColor.copy(alpha = 0.72f),
+                color = activeLineColor.copy(alpha = 0.78f),
                 start = Offset(0f, markY),
                 end = Offset(w, markY),
-                strokeWidth = 0.9.dp.toPx(),
+                strokeWidth = 1.dp.toPx(),
                 pathEffect = fineDash,
               )
               val liveNodeX = if (count > 0) candleCenterX(count - 1) else (w - plotRightMarginPx)
               drawCircle(
-                color = activeLineColor.copy(alpha = 0.25f),
-                radius = 5.5.dp.toPx(),
+                color = activeLineColor.copy(alpha = 0.30f),
+                radius = 6.5.dp.toPx(),
                 center = Offset(liveNodeX, markY),
               )
               drawCircle(
                 color = surfaceBg,
-                radius = 3.dp.toPx(),
+                radius = 3.4.dp.toPx(),
                 center = Offset(liveNodeX, markY),
               )
               drawCircle(
                 color = activeLineColor,
-                radius = 2.dp.toPx(),
+                radius = 2.2.dp.toPx(),
                 center = Offset(liveNodeX, markY),
               )
 
@@ -995,13 +1116,13 @@ fun PositionLevelChart(
             }
           }
 
-          // Real X-axis timestamps along the bottom when expanded
-          if (expanded && visibleCandles.size >= 4) {
+          // Real X-axis timestamps always visible whenever candles exist
+          if (visibleCandles.size >= 4) {
             Row(
               modifier =
                 Modifier.fillMaxWidth()
                   .height(timeAxisHeightDp)
-                  .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.55f))
+                  .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.45f))
                   .padding(horizontal = 8.dp),
               horizontalArrangement = Arrangement.SpaceBetween,
               verticalAlignment = Alignment.CenterVertically,
@@ -1059,33 +1180,40 @@ fun PositionLevelChart(
           }
 
           // Colored level & solid live Mark price pills
-          val halfPillPx = with(density) { 6.5.dp.toPx() }
+          val halfPillPx = with(density) { 8.dp.toPx() }
           for (placed in placedBadges) {
             val topOffsetPx = (placed.labelY - halfPillPx).roundToInt().coerceAtLeast(0)
             val isSolid = placed.spec.isSolidBackground
             val pillBg =
               if (isSolid) placed.spec.color
-              else placed.spec.color.copy(alpha = if (placed.spec.id == "ENTRY") 0.12f else 0.16f)
+              else placed.spec.color.copy(alpha = if (placed.spec.id == "ENTRY") 0.14f else 0.18f)
+            val pillBorder =
+              if (isSolid) Color.Transparent
+              else placed.spec.color.copy(alpha = 0.48f)
             val textColor =
-              if (isSolid) MaterialTheme.colorScheme.surfaceContainerLowest
-              else placed.spec.color
+              if (isSolid) {
+                if (placed.spec.color.luminance() > 0.45f) Color(0xFF061E0B) else Color.White
+              } else {
+                placed.spec.color
+              }
 
             Surface(
               color = pillBg,
-              shape = RoundedCornerShape(4.dp),
+              shape = RoundedCornerShape(5.dp),
+              border = if (isSolid) null else BorderStroke(0.75.dp, pillBorder),
               modifier =
                 Modifier.fillMaxWidth()
                   .offset { IntOffset(x = 0, y = topOffsetPx) },
             ) {
               Row(
-                modifier = Modifier.padding(horizontal = 3.5.dp, vertical = 1.dp),
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.5.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
               ) {
                 Text(
                   text = placed.spec.tag,
                   fontFamily = JetBrainsMonoFontFamily,
-                  fontSize = 7.sp,
+                  fontSize = if (isFullscreenMode) 8.sp else 7.5.sp,
                   fontWeight = FontWeight.Bold,
                   color = textColor,
                   maxLines = 1,
@@ -1093,7 +1221,7 @@ fun PositionLevelChart(
                 Text(
                   text = QuickTradeCalculator.formatPrice(placed.spec.price, position.pricePlace),
                   fontFamily = JetBrainsMonoFontFamily,
-                  fontSize = 7.5.sp,
+                  fontSize = if (isFullscreenMode) 8.8.sp else 8.2.sp,
                   fontWeight = FontWeight.Bold,
                   color = textColor,
                   maxLines = 1,
@@ -1147,7 +1275,9 @@ fun PositionLevelChart(
         text =
           when {
             scrubState != null -> "Suelta para volver en vivo"
-            visibleCandles.isNotEmpty() -> "Velas ${timeframe.label} · desliza OHLC"
+            visibleCandles.isNotEmpty() ->
+              if (isFullscreenMode) "Velas ${timeframe.label} · pellizca zoom · desliza OHLC"
+              else "Velas ${timeframe.label} · desliza OHLC"
             else -> "Mark ${QuickTradeCalculator.formatPrice(markPrice, position.pricePlace)} · en vivo"
           },
         fontFamily = JetBrainsMonoFontFamily,
@@ -1156,6 +1286,258 @@ fun PositionLevelChart(
         maxLines = 1,
       )
     }
+  }
+}
+
+/**
+ * Full-screen frosted-glass candlestick modal for deep inspection of an open position.
+ * Adapts chart height cleanly with BoxWithConstraints and preserves 2-finger pinch zoom & OHLC scrub.
+ */
+@Composable
+fun FullscreenPositionChartDialog(
+  exchange: ExchangeId,
+  position: OpenPosition,
+  candles: List<CandlePoint>,
+  timeframe: ChartTimeframe,
+  isLoadingCandles: Boolean,
+  priceHistory: List<PositionPricePoint>,
+  analytics: PositionAnalytics,
+  beLabel: String,
+  isClosing: Boolean,
+  onTimeframeSelected: (ChartTimeframe) -> Unit,
+  onRequestClosePosition: () -> Unit,
+  onDismiss: () -> Unit,
+) {
+  val tradingColors = LocalTradingColors.current
+  val isLong = position.direction == TradeDirection.LONG
+  val dirColor = if (isLong) tradingColors.longAccent else tradingColors.shortAccent
+  val isPnlPos = position.unrealizedPnl >= 0.0
+  val pnlColor = if (isPnlPos) tradingColors.longAccent else tradingColors.shortAccent
+  val pnlPrefix = if (isPnlPos) "+" else "-"
+  val roeStr =
+    position.roePct?.let { roe ->
+      val sign = if (roe >= 0.0) "+" else ""
+      " ($sign${String.format(Locale.US, "%.2f", roe)}%)"
+    } ?: ""
+
+  val qtyStr =
+    BigDecimal.valueOf(position.size)
+      .setScale(position.volumePlace.coerceIn(0, 8), RoundingMode.DOWN)
+      .stripTrailingZeros()
+      .toPlainString()
+  val entryStr = QuickTradeCalculator.formatPrice(position.entryPrice, position.pricePlace)
+  val beStr =
+    position.breakEvenPrice?.let { QuickTradeCalculator.formatPrice(it, position.pricePlace) } ?: "--"
+  val slStr =
+    position.stopLossPrice?.let { QuickTradeCalculator.formatPrice(it, position.pricePlace) } ?: "--"
+  val liqStr =
+    position.liquidationPrice?.let { QuickTradeCalculator.formatPrice(it, position.pricePlace) } ?: "--"
+
+  Dialog(
+    onDismissRequest = onDismiss,
+    properties = DialogProperties(usePlatformDefaultWidth = false),
+  ) {
+    BoxWithConstraints(
+      modifier =
+        Modifier.fillMaxSize()
+          .background(Color.Black.copy(alpha = 0.72f))
+          .padding(horizontal = 10.dp, vertical = 18.dp),
+      contentAlignment = Alignment.Center,
+    ) {
+      val targetModalChartHeight = (maxHeight - 260.dp).coerceIn(280.dp, 540.dp)
+
+      Box(
+        modifier =
+          Modifier.fillMaxWidth()
+            .liquidGlassSurface(
+              shape = RoundedCornerShape(28.dp),
+              elevated = true,
+              specularAccent = pnlColor,
+            )
+            .testTag("fullscreen_position_chart_dialog"),
+      ) {
+        Column(
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 14.dp),
+          verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          // Header: Symbol + direction + live PnL + close position + dismiss dialog
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Column(
+              modifier = Modifier.weight(1f).padding(end = 6.dp),
+              verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+              ) {
+                Text(
+                  text = position.symbol,
+                  style = MaterialTheme.typography.titleLarge,
+                  fontWeight = FontWeight.Bold,
+                  color = MaterialTheme.colorScheme.onSurface,
+                  maxLines = 1,
+                )
+                Surface(
+                  color = dirColor.copy(alpha = 0.18f),
+                  shape = CircleShape,
+                ) {
+                  Text(
+                    text = "${position.direction.label} ${position.leverage}x",
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = dirColor,
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                  )
+                }
+              }
+              OdometerText(
+                text =
+                  "$pnlPrefix$${QuickTradeCalculator.formatUsdt(abs(position.unrealizedPnl))}$roeStr",
+                style =
+                  TextStyle(
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                  ),
+                color = pnlColor,
+              )
+            }
+
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+              OutlinedButton(
+                onClick = onRequestClosePosition,
+                enabled = !isClosing,
+                shape = CircleShape,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                colors =
+                  ButtonDefaults.outlinedButtonColors(
+                    containerColor = pnlColor.copy(alpha = 0.14f),
+                    contentColor = pnlColor,
+                  ),
+                border = BorderStroke(1.dp, pnlColor.copy(alpha = 0.55f)),
+                modifier = Modifier.heightIn(min = 48.dp),
+              ) {
+                if (isClosing) {
+                  CircularProgressIndicator(
+                    modifier = Modifier.size(13.dp),
+                    strokeWidth = 2.dp,
+                    color = pnlColor,
+                  )
+                } else {
+                  Text(
+                    text = "Cerrar",
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                  )
+                }
+              }
+              IconButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("fullscreen_chart_dismiss_button"),
+              ) {
+                Icon(
+                  imageVector = Icons.Rounded.Close,
+                  contentDescription = "Cerrar vista ampliada",
+                  tint = MaterialTheme.colorScheme.onSurface,
+                )
+              }
+            }
+          }
+
+          // Expanded pro candlestick chart
+          PositionLevelChart(
+            position = position,
+            candles = candles,
+            timeframe = timeframe,
+            isLoadingCandles = isLoadingCandles,
+            priceHistory = priceHistory,
+            analytics = analytics,
+            beLabel = beLabel,
+            expanded = true,
+            onTimeframeSelected = onTimeframeSelected,
+            customHeight = targetModalChartHeight,
+            isFullscreenMode = true,
+          )
+
+          HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.18f))
+
+          // Clean 2×3 telemetry footer
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            DialogStatItem(label = "Entry", value = entryStr)
+            DialogStatItem(
+              label = if (exchange == ExchangeId.BITGET) "Equilibrio (BE)" else "Equilibrio (PE)",
+              value = beStr,
+              valueColor = tradingColors.consoleInfo,
+            )
+            DialogStatItem(
+              label = if (analytics.isSlProtected) "SL ✓" else "SL",
+              value = slStr,
+              valueColor =
+                when {
+                  position.stopLossPrice == null -> MaterialTheme.colorScheme.onSurfaceVariant
+                  analytics.isSlProtected -> tradingColors.longAccent
+                  else -> tradingColors.shortAccent
+                },
+            )
+          }
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            DialogStatItem(
+              label = "Tamaño",
+              value = "$qtyStr ($${QuickTradeCalculator.formatUsdt(analytics.notionalUsdt)})",
+            )
+            DialogStatItem(
+              label = "Margen",
+              value = "${QuickTradeCalculator.formatUsdt(position.marginUsed)} USDT",
+            )
+            DialogStatItem(
+              label = "Liquidación",
+              value = liqStr,
+              valueColor = tradingColors.consoleWarn,
+            )
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun DialogStatItem(
+  label: String,
+  value: String,
+  valueColor: Color = MaterialTheme.colorScheme.onSurface,
+) {
+  Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Text(
+      text = label,
+      fontFamily = JetBrainsMonoFontFamily,
+      fontSize = 10.sp,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+      maxLines = 1,
+    )
+    Text(
+      text = value,
+      fontFamily = JetBrainsMonoFontFamily,
+      fontSize = 12.sp,
+      fontWeight = FontWeight.Bold,
+      color = valueColor,
+      maxLines = 1,
+    )
   }
 }
 

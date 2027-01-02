@@ -71,6 +71,7 @@ import com.example.domain.model.OpenPosition
 import com.example.domain.model.PendingOrder
 import com.example.domain.model.PositionPricePoint
 import com.example.domain.model.TradeDirection
+import com.example.ui.components.FullscreenPositionChartDialog
 import com.example.ui.components.HighlightStatCard
 import com.example.ui.components.OdometerText
 import com.example.ui.components.PositionLevelChart
@@ -101,6 +102,12 @@ fun OperationsTabView(
   onRequestClosePosition: (OpenPosition) -> Unit,
   onCancelPendingOrder: (PendingOrder) -> Unit,
   onTimeframeSelected: (OpenPosition, ChartTimeframe) -> Unit,
+  selectedPair: String = "",
+  livePrice: Double? = null,
+  change24hPct: Double? = null,
+  isTickerLive: Boolean = false,
+  pricePlace: Int = 2,
+  priceEndStep: Int = 1,
   modifier: Modifier = Modifier,
 ) {
   val tradingColors = LocalTradingColors.current
@@ -113,7 +120,91 @@ fun OperationsTabView(
     modifier = modifier.fillMaxSize().testTag("operations_tab_view"),
     verticalArrangement = Arrangement.spacedBy(10.dp),
   ) {
-    // Twin hero telemetry squircle cards (Left vibrant emerald / Right matte obsidian)
+    // Always-visible real-time ticker strip on Operations tab
+    if (selectedPair.isNotBlank()) {
+      val pctPos = (change24hPct ?: 0.0) >= 0.0
+      val tickerAccent =
+        when {
+          !isTickerLive -> tradingColors.consoleWarn
+          pctPos -> tradingColors.longAccent
+          else -> tradingColors.shortAccent
+        }
+      Box(
+        modifier =
+          Modifier.fillMaxWidth()
+            .liquidGlassSurface(shape = CircleShape, elevated = false)
+            .pulsingGlowBorder(
+              color = tickerAccent,
+              cornerRadius = 24.dp,
+              isActive = isTickerLive,
+              strokeWidth = 0.9.dp,
+              minAlpha = 0.08f,
+              maxAlpha = 0.30f,
+              durationMs = 2200,
+            )
+            .testTag("operations_live_ticker_strip"),
+      ) {
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+          ) {
+            PulsingStatusDot(
+              color = tickerAccent,
+              isActive = isTickerLive,
+              dotSize = 5.dp,
+            )
+            Text(
+              text = selectedPair,
+              fontFamily = JetBrainsMonoFontFamily,
+              fontSize = 11.5.sp,
+              fontWeight = FontWeight.Bold,
+              color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+              text = if (isTickerLive) "LIVE" else "SYNC",
+              fontFamily = JetBrainsMonoFontFamily,
+              fontSize = 9.sp,
+              fontWeight = FontWeight.SemiBold,
+              color = tickerAccent,
+            )
+          }
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            OdometerText(
+              text =
+                livePrice?.let {
+                  QuickTradeCalculator.formatPrice(it, pricePlace, priceEndStep)
+                } ?: "---",
+              style =
+                TextStyle(
+                  fontFamily = JetBrainsMonoFontFamily,
+                  fontSize = 12.sp,
+                  fontWeight = FontWeight.Bold,
+                ),
+              color = MaterialTheme.colorScheme.onSurface,
+            )
+            change24hPct?.let { pct ->
+              Text(
+                text = "${if (pct >= 0.0) "+" else ""}${String.format(Locale.US, "%.2f", pct)}%",
+                fontFamily = JetBrainsMonoFontFamily,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = if (pct >= 0.0) tradingColors.longAccent else tradingColors.shortAccent,
+              )
+            }
+          }
+        }
+      }
+    }
+
+    // Twin sober AMOLED hero telemetry squircle cards (Left live PnL / Right matte Exposición)
     val totalMarginSum = remember(positions) { positions.sumOf { it.marginUsed } }
     val avgRoePct =
       if (totalMarginSum > 0.0) (totalPnl / totalMarginSum) * 100.0 else 0.0
@@ -134,9 +225,10 @@ fun OperationsTabView(
           if (positions.isNotEmpty())
             "${if (avgRoePct >= 0.0) "+" else ""}${String.format(Locale.US, "%.1f", avgRoePct)}% ROE"
           else null,
-        isVibrantPositive = isTotalPositive,
+        isVibrantPositive = isTotalPositive && positions.isNotEmpty(),
         deltaColor =
-          if (isTotalPositive) androidx.compose.ui.graphics.Color.White.copy(alpha = 0.9f)
+          if (positions.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant
+          else if (isTotalPositive) tradingColors.longAccent
           else tradingColors.shortAccent,
         minHeight = 148.dp,
         modifier = Modifier.weight(1f),
@@ -372,7 +464,8 @@ fun OpenPositionCard(
   onTimeframeSelected: (ChartTimeframe) -> Unit = {},
 ) {
   val tradingColors = LocalTradingColors.current
-  var isExpanded by rememberSaveable(position.id) { mutableStateOf(false) }
+  var isExpanded by rememberSaveable(position.id) { mutableStateOf(true) }
+  var showFullscreenChart by rememberSaveable(position.id) { mutableStateOf(false) }
 
   // Lightweight 30s clock tick so elapsed trade duration stays fresh without churning recompositions
   val nowMillis by
@@ -424,18 +517,18 @@ fun OpenPositionCard(
           specularAccent = if (analytics.isSlProtected) tradingColors.longAccent else pnlColor,
         )
         .pulsingGlowBorder(
-          color = tradingColors.consoleWarn,
+          color = if (!analytics.isSlProtected) tradingColors.consoleWarn else pnlColor,
           cornerRadius = 28.dp,
-          isActive = !analytics.isSlProtected,
-          strokeWidth = 1.3.dp,
-          minAlpha = 0.14f,
-          maxAlpha = 0.52f,
-          durationMs = 1900,
+          isActive = true,
+          strokeWidth = 1.dp,
+          minAlpha = 0.08f,
+          maxAlpha = if (!analytics.isSlProtected) 0.34f else 0.24f,
+          durationMs = 2200,
         )
         // Subtle 2.5dp vertical PnL state strip along the left edge
         .drawBehind {
           drawRect(
-            color = pnlColor,
+            color = pnlColor.copy(alpha = 0.85f),
             topLeft = Offset.Zero,
             size = Size(2.5.dp.toPx(), size.height),
           )
@@ -648,9 +741,34 @@ fun OpenPositionCard(
             color = tradingColors.longAccent,
           )
         }
+
+        // Always-visible real-time Mark price chip
+        val liveMark = position.markPrice?.takeIf { it > 0.0 }
+        if (liveMark != null) {
+          Spacer(modifier = Modifier.weight(1f))
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.testTag("position_live_mark_${position.symbol}"),
+          ) {
+            PulsingStatusDot(
+              color = pnlColor,
+              isActive = true,
+              dotSize = 4.dp,
+            )
+            Text(
+              text = "Mark ${QuickTradeCalculator.formatPrice(liveMark, position.pricePlace)}",
+              fontFamily = JetBrainsMonoFontFamily,
+              fontSize = 9.5.sp,
+              fontWeight = FontWeight.SemiBold,
+              color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f),
+              maxLines = 1,
+            )
+          }
+        }
       }
 
-      // Always-visible interactive candlestick & level chart (compact 142dp -> expanded 242dp)
+      // Always-visible enlarged interactive candlestick & level chart (compact 215dp -> expanded 320dp)
       PositionLevelChart(
         position = position,
         candles = candles,
@@ -661,7 +779,28 @@ fun OpenPositionCard(
         beLabel = beLabel,
         expanded = isExpanded,
         onTimeframeSelected = onTimeframeSelected,
+        onExpandFullscreen = { showFullscreenChart = true },
       )
+
+      if (showFullscreenChart) {
+        FullscreenPositionChartDialog(
+          exchange = exchange,
+          position = position,
+          candles = candles,
+          timeframe = timeframe,
+          isLoadingCandles = isLoadingCandles,
+          priceHistory = priceHistory,
+          analytics = analytics,
+          beLabel = beLabel,
+          isClosing = isClosing,
+          onTimeframeSelected = onTimeframeSelected,
+          onRequestClosePosition = {
+            showFullscreenChart = false
+            onRequestClose()
+          },
+          onDismiss = { showFullscreenChart = false },
+        )
+      }
 
       // Expandable extra technical details (Visual Improvement #3)
       AnimatedVisibility(

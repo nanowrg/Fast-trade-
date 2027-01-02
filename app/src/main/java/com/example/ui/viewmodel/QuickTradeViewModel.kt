@@ -653,6 +653,12 @@ class QuickTradeViewModel(
                   liveBestBid = ticker.bestBid,
                   liveBestAsk = ticker.bestAsk,
                   change24hPct = ticker.change24hPct,
+                  pendingSymbolPrices =
+                    if (prev.pendingOrders.any { it.symbol.equals(symbol, ignoreCase = true) }) {
+                      prev.pendingSymbolPrices + (symbol to ticker.lastPrice)
+                    } else {
+                      prev.pendingSymbolPrices
+                    },
                   btcReferencePrice =
                     if (symbol.equals("BTCUSDT", ignoreCase = true)) ticker.lastPrice
                     else prev.btcReferencePrice,

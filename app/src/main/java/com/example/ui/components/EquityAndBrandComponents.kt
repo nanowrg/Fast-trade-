@@ -240,9 +240,10 @@ fun AccountEquityCurveCard(
           color = trendColor,
           cornerRadius = 30.dp,
           isActive = backgroundSyncActive || expanded,
-          minAlpha = 0.08f,
-          maxAlpha = if (expanded) 0.45f else 0.24f,
-          durationMs = 2400,
+          strokeWidth = 1.dp,
+          minAlpha = 0.06f,
+          maxAlpha = if (expanded) 0.30f else 0.18f,
+          durationMs = 2600,
         )
         .testTag("equity_curve_card"),
   ) {
@@ -408,7 +409,7 @@ fun AccountEquityCurveCard(
             valueText = if (availVal != null) "${String.format(Locale.US, "%.0f", availPct)}%" else "--",
             label = "Disponible",
             progress = (availPct / 100.0).toFloat(),
-            accentColor = tradingColors.longAccent,
+            accentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
             modifier = Modifier.weight(1f),
           )
           Box(
@@ -442,7 +443,9 @@ fun AccountEquityCurveCard(
             valueText = if (riskVal > 0.001) "-${String.format(Locale.US, "%.1f", riskPct)}%" else "0.0%",
             label = "Riesgo SL",
             progress = if (riskVal > 0.001) (riskPct / 10.0).toFloat().coerceIn(0.14f, 1f) else 0.08f,
-            accentColor = riskColor,
+            accentColor =
+              if (riskPct >= 5.0) tradingColors.shortAccent
+              else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
             modifier = Modifier.weight(1f),
           )
         }

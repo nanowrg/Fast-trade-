@@ -101,6 +101,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
@@ -199,99 +202,96 @@ fun QuickTradeScreen(
     contentWindowInsets = WindowInsets.safeDrawing.exclude(WindowInsets.ime),
     bottomBar = {
       if (!isImeVisible) {
+        val totalOpsCount = uiState.openPositions.size + uiState.pendingOrders.size
+        val pillPulseColor =
+          when {
+            hasOpenPositions ->
+              if (uiState.totalUnrealizedPnl >= 0.0) tradingColors.longAccent
+              else tradingColors.shortAccent
+            hasPendingOrders -> tradingColors.consoleWarn
+            uiState.tickerStatus == TickerStatus.LIVE -> tradingColors.longAccent
+            else -> MaterialTheme.colorScheme.outline
+          }
+        val pillShouldPulse =
+          hasOpenPositions || hasPendingOrders || uiState.tickerStatus == TickerStatus.LIVE
+
         Box(
           modifier =
             Modifier.fillMaxWidth()
               .navigationBarsPadding()
-              .padding(horizontal = 18.dp, vertical = 10.dp),
+              .padding(horizontal = 24.dp, vertical = 12.dp),
           contentAlignment = Alignment.Center,
         ) {
           Box(
             modifier =
-              Modifier.widthIn(max = 460.dp)
+              Modifier.widthIn(max = 310.dp)
                 .fillMaxWidth()
-                .liquidGlassSurface(shape = CircleShape, elevated = true)
+                .shadow(
+                  elevation = 16.dp,
+                  shape = CircleShape,
+                  ambientColor = Color.Black.copy(alpha = 0.72f),
+                  spotColor = pillPulseColor.copy(alpha = 0.25f),
+                )
+                .liquidGlassSurface(
+                  shape = CircleShape,
+                  elevated = true,
+                  borderWidth = 1.dp,
+                )
+                .pulsingGlowBorder(
+                  color = pillPulseColor,
+                  cornerRadius = 32.dp,
+                  isActive = pillShouldPulse,
+                  strokeWidth = 1.1.dp,
+                  minAlpha = 0.10f,
+                  maxAlpha = if (hasOpenPositions || hasPendingOrders) 0.48f else 0.30f,
+                  durationMs = if (hasOpenPositions || hasPendingOrders) 1800 else 2400,
+                )
+                .padding(5.dp),
           ) {
-            NavigationBar(
-              containerColor = androidx.compose.ui.graphics.Color.Transparent,
-              tonalElevation = 0.dp,
-              windowInsets = WindowInsets(0, 0, 0, 0),
-              modifier = Modifier.height(66.dp),
+            Row(
+              modifier = Modifier.fillMaxWidth().height(50.dp),
+              horizontalArrangement = Arrangement.spacedBy(4.dp),
+              verticalAlignment = Alignment.CenterVertically,
             ) {
-              NavigationBarItem(
+              FloatingNavPillItem(
+                label = stringResource(R.string.tab_trade),
+                icon = Icons.Rounded.CandlestickChart,
                 selected = uiState.activeTab == MainTab.TRADE,
+                accentColor = tradingColors.longAccent,
+                showPulseDot = uiState.tickerStatus == TickerStatus.LIVE,
+                badgeCount = 0,
+                badgeColor = tradingColors.longAccent,
                 onClick = {
                   focusManager.clearFocus()
                   haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                   onSelectTab(MainTab.TRADE)
                 },
-                icon = {
-                  Icon(
-                    imageVector = Icons.Rounded.CandlestickChart,
-                    contentDescription = stringResource(R.string.tab_trade),
-                  )
-                },
-                label = { Text(stringResource(R.string.tab_trade)) },
-                colors =
-                  NavigationBarItemDefaults.colors(
-                    selectedIconColor = MaterialTheme.colorScheme.primary,
-                    selectedTextColor = MaterialTheme.colorScheme.primary,
-                    indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
-                  ),
-                modifier = Modifier.testTag("nav_tab_trade"),
+                modifier = Modifier.weight(1f).testTag("nav_tab_trade"),
               )
 
-              val totalOpsCount = uiState.openPositions.size + uiState.pendingOrders.size
               val badgeColor =
                 when {
                   hasOpenPositions ->
                     if (uiState.totalUnrealizedPnl >= 0.0) tradingColors.longAccent
                     else tradingColors.shortAccent
                   hasPendingOrders -> tradingColors.consoleWarn
-                  else -> MaterialTheme.colorScheme.primaryContainer
+                  else -> MaterialTheme.colorScheme.outline
                 }
-              val badgeTextColor =
-                if (hasOpenPositions || hasPendingOrders) MaterialTheme.colorScheme.surface
-                else MaterialTheme.colorScheme.onPrimaryContainer
 
-              NavigationBarItem(
+              FloatingNavPillItem(
+                label = stringResource(R.string.tab_operations),
+                icon = Icons.AutoMirrored.Rounded.TrendingUp,
                 selected = uiState.activeTab == MainTab.OPERATIONS,
+                accentColor = badgeColor,
+                showPulseDot = hasOpenPositions || hasPendingOrders,
+                badgeCount = totalOpsCount,
+                badgeColor = badgeColor,
                 onClick = {
                   focusManager.clearFocus()
                   haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                   onSelectTab(MainTab.OPERATIONS)
                 },
-                icon = {
-                  BadgedBox(
-                    badge = {
-                      if (totalOpsCount > 0) {
-                        Badge(
-                          containerColor = badgeColor,
-                          contentColor = badgeTextColor,
-                        ) {
-                          Text(
-                            text = "$totalOpsCount",
-                            fontFamily = JetBrainsMonoFontFamily,
-                            fontWeight = FontWeight.Bold,
-                          )
-                        }
-                      }
-                    }
-                  ) {
-                    Icon(
-                      imageVector = Icons.AutoMirrored.Rounded.TrendingUp,
-                      contentDescription = stringResource(R.string.tab_operations),
-                    )
-                  }
-                },
-                label = { Text(stringResource(R.string.tab_operations)) },
-                colors =
-                  NavigationBarItemDefaults.colors(
-                    selectedIconColor = MaterialTheme.colorScheme.primary,
-                    selectedTextColor = MaterialTheme.colorScheme.primary,
-                    indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
-                  ),
-                modifier = Modifier.testTag("nav_tab_operations"),
+                modifier = Modifier.weight(1f).testTag("nav_tab_operations"),
               )
             }
           }
@@ -312,7 +312,6 @@ fun QuickTradeScreen(
       Box(
         modifier =
           Modifier.fillMaxSize()
-            .terminalAmbientGlow(MaterialTheme.colorScheme.primary)
             .padding(innerPadding)
             .imePadding()
           .clickable(
@@ -598,6 +597,12 @@ fun QuickTradeScreen(
                 onRequestClosePosition = onRequestClosePosition,
                 onCancelPendingOrder = onCancelPendingOrder,
                 onTimeframeSelected = onPositionTimeframeSelected,
+                selectedPair = uiState.selectedPair,
+                livePrice = uiState.livePrice,
+                change24hPct = uiState.change24hPct,
+                isTickerLive = uiState.tickerStatus == TickerStatus.LIVE,
+                pricePlace = uiState.selectedContract?.pricePlace ?: 2,
+                priceEndStep = uiState.selectedContract?.priceEndStep ?: 1,
                 modifier = Modifier.fillMaxSize(),
               )
             }
@@ -868,10 +873,17 @@ private fun QuickTradeHeader(
           Modifier.heightIn(min = 48.dp)
             .liquidGlassSurface(
               shape = CircleShape,
-              tintColor = if (hasOpen) pnlColor else null,
-              tintAlpha = if (hasOpen) 0.16f else 0f,
               specularAccent = if (hasOpen) pnlColor else null,
               elevated = true,
+            )
+            .pulsingGlowBorder(
+              color = if (hasOpen) pnlColor else tradingColors.longAccent,
+              cornerRadius = 24.dp,
+              isActive = hasOpen,
+              strokeWidth = 1.dp,
+              minAlpha = 0.08f,
+              maxAlpha = 0.34f,
+              durationMs = 2100,
             )
             .testTag("live_balance_pill"),
       ) {
@@ -949,9 +961,6 @@ private fun QuickTradeHeader(
             .springPress(settingsInteraction)
             .liquidGlassSurface(
               shape = CircleShape,
-              tintColor = MaterialTheme.colorScheme.primary,
-              tintAlpha = 0.22f,
-              specularAccent = MaterialTheme.colorScheme.primary,
               elevated = true,
             )
             .clickable(
@@ -964,7 +973,7 @@ private fun QuickTradeHeader(
         Icon(
           imageVector = Icons.Rounded.Settings,
           contentDescription = stringResource(R.string.settings_title),
-          tint = MaterialTheme.colorScheme.primary,
+          tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
         )
       }
     }
@@ -1041,37 +1050,26 @@ private fun PairAndTickerCard(
     modifier = Modifier.fillMaxWidth(),
     horizontalArrangement = Arrangement.spacedBy(10.dp),
   ) {
-    // Left Highlight Squircle Card: Pair selector + Live price + 24h delta + favorite star
+    // Left Real-Time Ticker Squircle Card: sober AMOLED obsidian with pulsing border & live price
     val glass = LocalLiquidGlassPalette.current
     val pairInteraction = remember { MutableInteractionSource() }
     val leftBgBrush =
-      remember(is24hPositive, glass.isLight, glass.fillTop, glass.fillBottom) {
-        if (is24hPositive) {
-          androidx.compose.ui.graphics.Brush.verticalGradient(
-            colors = listOf(
-              androidx.compose.ui.graphics.Color(0xFF83EA7E),
-              androidx.compose.ui.graphics.Color(0xFF4EC455),
-              androidx.compose.ui.graphics.Color(0xFF2FA13C),
-            )
-          )
-        } else {
-          androidx.compose.ui.graphics.Brush.verticalGradient(
-            colors = listOf(glass.fillTop, glass.fillBottom)
-          )
-        }
+      remember(glass.fillTop, glass.fillBottom) {
+        Brush.verticalGradient(colors = listOf(glass.fillTop, glass.fillBottom))
       }
-    val leftTitleColor = if (is24hPositive) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurface
-    val leftMutedColor =
-      if (is24hPositive) androidx.compose.ui.graphics.Color.White.copy(alpha = 0.84f)
-      else MaterialTheme.colorScheme.onSurfaceVariant
+    val liveAccent =
+      when {
+        tickDirection == 1 -> tradingColors.longAccent
+        tickDirection == -1 -> tradingColors.shortAccent
+        is24hPositive -> tradingColors.longAccent
+        else -> tradingColors.shortAccent
+      }
+    val leftTitleColor = MaterialTheme.colorScheme.onSurface
+    val leftMutedColor = MaterialTheme.colorScheme.onSurfaceVariant
     val leftBorderBrush =
-      if (is24hPositive) {
-        androidx.compose.ui.graphics.Brush.linearGradient(
-          listOf(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.45f), androidx.compose.ui.graphics.Color.White.copy(alpha = 0.14f))
-        )
-      } else {
-        androidx.compose.ui.graphics.Brush.linearGradient(
-          listOf(glass.specularTop, glass.specularBottom)
+      remember(liveAccent, glass.specularBottom) {
+        Brush.linearGradient(
+          listOf(liveAccent.copy(alpha = 0.28f), glass.specularBottom)
         )
       }
 
@@ -1082,15 +1080,15 @@ private fun PairAndTickerCard(
           .springPress(pairInteraction)
           .clip(cardShape)
           .background(leftBgBrush)
-          .liquidShimmerSweep(isActive = is24hPositive && uiState.tickerStatus == TickerStatus.LIVE, alpha = 0.14f, durationMs = 4200)
           .border(1.dp, leftBorderBrush, cardShape)
           .pulsingGlowBorder(
-            color = if (tickDirection == -1) tradingColors.shortAccent else tradingColors.longAccent,
+            color = liveAccent,
             cornerRadius = 28.dp,
-            isActive = tickDirection != 0,
-            minAlpha = 0.3f,
-            maxAlpha = 0.85f,
-            durationMs = 260,
+            isActive = uiState.tickerStatus == TickerStatus.LIVE || tickDirection != 0,
+            strokeWidth = if (tickDirection != 0) 1.4.dp else 1.dp,
+            minAlpha = if (tickDirection != 0) 0.28f else 0.08f,
+            maxAlpha = if (tickDirection != 0) 0.65f else 0.34f,
+            durationMs = if (tickDirection != 0) 260 else 2100,
           )
           .clickable(
             interactionSource = pairInteraction,
@@ -1133,7 +1131,7 @@ private fun PairAndTickerCard(
               horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
               PulsingStatusDot(
-                color = if (is24hPositive) androidx.compose.ui.graphics.Color.White else statusColor,
+                color = statusColor,
                 isActive = uiState.tickerStatus == TickerStatus.LIVE,
                 dotSize = 5.dp,
               )
@@ -1155,11 +1153,8 @@ private fun PairAndTickerCard(
               imageVector = if (isFav) Icons.Rounded.Star else Icons.Rounded.StarOutline,
               contentDescription = if (isFav) "Quitar de favoritos" else "Guardar en favoritos",
               tint =
-                when {
-                  isFav && is24hPositive -> androidx.compose.ui.graphics.Color.White
-                  isFav -> tradingColors.goldFavorite
-                  else -> leftMutedColor
-                },
+                if (isFav) tradingColors.goldFavorite
+                else leftMutedColor.copy(alpha = 0.72f),
               modifier = Modifier.size(20.dp),
             )
           }
@@ -1182,12 +1177,7 @@ private fun PairAndTickerCard(
             fontWeight = FontWeight.Normal,
             fontSize = 23.sp,
             letterSpacing = (-0.8).sp,
-            color =
-              when {
-                tickDirection == 1 && !is24hPositive -> tradingColors.longAccent
-                tickDirection == -1 && !is24hPositive -> tradingColors.shortAccent
-                else -> leftTitleColor
-              },
+            color = priceColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
           )
@@ -1198,12 +1188,7 @@ private fun PairAndTickerCard(
               fontFamily = JetBrainsMonoFontFamily,
               fontWeight = FontWeight.SemiBold,
               fontSize = 10.5.sp,
-              color =
-                when {
-                  is24hPositive -> androidx.compose.ui.graphics.Color.White.copy(alpha = 0.90f)
-                  pos -> tradingColors.longAccent
-                  else -> tradingColors.shortAccent
-                },
+              color = if (pos) tradingColors.longAccent else tradingColors.shortAccent,
               maxLines = 1,
             )
           }
@@ -1211,7 +1196,7 @@ private fun PairAndTickerCard(
       }
     }
 
-    // Right Obsidian Telemetry Card: Calculated Leverage / Direction / SL buffer offset
+    // Right Matte Obsidian Card: Static Leverage / Direction / SL buffer offset (sober, no loud color)
     val effBufPct =
       QuickTradeCalculator.effectiveSafetyBuffer(uiState.safetyBufferOffsetPct) * 100.0
     Box(
@@ -1221,24 +1206,13 @@ private fun PairAndTickerCard(
           .liquidGlassSurface(
             shape = cardShape,
             specularAccent =
-              when (inferredDir) {
-                TradeDirection.LONG -> tradingColors.longAccent
-                TradeDirection.SHORT -> tradingColors.shortAccent
-                null -> null
-              },
-          )
-          .pulsingGlowBorder(
-            color =
-              when (inferredDir) {
-                TradeDirection.LONG -> tradingColors.longAccent
-                TradeDirection.SHORT -> tradingColors.shortAccent
-                null -> MaterialTheme.colorScheme.primary
-              },
-            cornerRadius = 28.dp,
-            isActive = calcResult != null,
-            minAlpha = 0.12f,
-            maxAlpha = 0.44f,
-            durationMs = 2100,
+              if (calcResult != null) {
+                when (inferredDir) {
+                  TradeDirection.LONG -> tradingColors.longAccent
+                  TradeDirection.SHORT -> tradingColors.shortAccent
+                  null -> null
+                }
+              } else null,
           ),
     ) {
       Column(
@@ -1330,15 +1304,7 @@ private fun CompactThreeColumnForm(
   Box(
     modifier =
       Modifier.fillMaxWidth()
-        .liquidGlassSurface(
-          shape = RoundedCornerShape(28.dp),
-          specularAccent =
-            when (inferredDir) {
-              TradeDirection.LONG -> tradingColors.longAccent
-              TradeDirection.SHORT -> tradingColors.shortAccent
-              null -> null
-            },
-        ),
+        .liquidGlassSurface(shape = RoundedCornerShape(28.dp)),
   ) {
     Column(
       modifier = Modifier.fillMaxWidth().padding(14.dp),
@@ -1586,27 +1552,31 @@ private fun ExposedTotalRiskPill(summary: ExposedRiskSummary) {
       }
     }
 
-  Surface(
-    color = accentColor.copy(alpha = 0.11f),
-    shape = CircleShape,
+  Box(
+    contentAlignment = Alignment.Center,
     modifier =
       Modifier.fillMaxWidth()
-        .border(1.dp, accentColor.copy(alpha = 0.30f), CircleShape)
         .testTag("exposed_total_risk_pill"),
   ) {
-    Row(
-      modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.SpaceBetween,
+    Box(
+      modifier =
+        Modifier.liquidGlassSurface(
+          shape = CircleShape,
+          tintColor = accentColor,
+          tintAlpha = 0.08f,
+          specularAccent = accentColor.copy(alpha = 0.65f),
+          elevated = false,
+        ),
     ) {
       Text(
         text = text,
         fontFamily = JetBrainsMonoFontFamily,
-        fontSize = 10.sp,
-        fontWeight = FontWeight.Bold,
-        color = accentColor,
+        fontSize = 10.5.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.90f),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp),
       )
     }
   }
@@ -1751,115 +1721,260 @@ private fun ActionPillRow(
   onExecuteLimitClicked: () -> Unit,
 ) {
   val tradingColors = LocalTradingColors.current
-  val execColor by
-    animateColorAsState(
-      targetValue =
-        if (isExecuting) tradingColors.executeRed.copy(alpha = 0.5f) else tradingColors.executeRed,
-      animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-      label = "execute_btn_color",
-    )
-
-  // Tactile elastic spring scale + subtle ready pulse on primary CTA buttons
   val calcInteraction = remember { MutableInteractionSource() }
   val execInteraction = remember { MutableInteractionSource() }
+
+  val calcEnabled = !isCalculating && !isExecuting
+  val execEnabled = !isCalculating && !isExecuting
+
+  val calcBrush =
+    remember(calcEnabled) {
+      Brush.verticalGradient(
+        colors =
+          if (calcEnabled) {
+            listOf(Color(0xFF1F7A4D), Color(0xFF145435))
+          } else {
+            listOf(Color(0xFF1A2A22), Color(0xFF111C17))
+          }
+      )
+    }
+
+  val execBrush =
+    remember(execEnabled, isExecuting) {
+      Brush.verticalGradient(
+        colors =
+          if (execEnabled && !isExecuting) {
+            listOf(Color(0xFFA62F3C), Color(0xFF751E28))
+          } else {
+            listOf(Color(0xFF3A1A1E), Color(0xFF261013))
+          }
+      )
+    }
+
+  val calcContentColor = Color(0xFFF1F5F3)
+  val execContentColor = Color.White
 
   Row(
     modifier = Modifier.fillMaxWidth(),
     horizontalArrangement = Arrangement.spacedBy(10.dp),
   ) {
-    Button(
-      onClick = onCalculateClicked,
-      enabled = !isCalculating && !isExecuting,
-      interactionSource = calcInteraction,
-      shape = CircleShape,
-      colors =
-        ButtonDefaults.buttonColors(
-          containerColor = MaterialTheme.colorScheme.primary,
-          contentColor = MaterialTheme.colorScheme.onPrimary,
-        ),
-      contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+    // Sober institutional emerald Calcular button
+    Box(
+      contentAlignment = Alignment.Center,
       modifier =
         Modifier.weight(1f)
-          .height(52.dp)
+          .height(50.dp)
           .springPress(calcInteraction)
-          .clip(CircleShape)
-          .liquidShimmerSweep(isActive = !isCalculating && !hasValidCalculation, alpha = 0.16f, durationMs = 3600)
+          .clip(RoundedCornerShape(16.dp))
+          .background(calcBrush, RoundedCornerShape(16.dp))
+          .border(
+            width = 1.dp,
+            brush =
+              Brush.verticalGradient(
+                colors =
+                  listOf(
+                    Color.White.copy(alpha = 0.22f),
+                    Color.White.copy(alpha = 0.05f),
+                  )
+              ),
+            shape = RoundedCornerShape(16.dp),
+          )
+          .clickable(
+            interactionSource = calcInteraction,
+            indication = null,
+            enabled = calcEnabled,
+            onClick = onCalculateClicked,
+          )
           .testTag("calculate_button"),
     ) {
-      if (isCalculating) {
-        CircularProgressIndicator(
-          modifier = Modifier.size(18.dp),
-          strokeWidth = 2.dp,
-          color = MaterialTheme.colorScheme.onPrimary,
-        )
-      } else {
-        Icon(
-          imageVector = Icons.Rounded.Calculate,
-          contentDescription = null,
-          modifier = Modifier.size(18.dp),
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+        modifier = Modifier.padding(horizontal = 14.dp),
+      ) {
+        if (isCalculating) {
+          CircularProgressIndicator(
+            modifier = Modifier.size(18.dp),
+            strokeWidth = 2.dp,
+            color = calcContentColor,
+          )
+        } else {
+          Icon(
+            imageVector = Icons.Rounded.Calculate,
+            contentDescription = null,
+            tint = calcContentColor,
+            modifier = Modifier.size(17.dp),
+          )
+        }
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+          text = stringResource(R.string.action_calculate),
+          style = MaterialTheme.typography.labelLarge,
+          fontWeight = FontWeight.SemiBold,
+          color = calcContentColor,
+          maxLines = 1,
         )
       }
-      Spacer(modifier = Modifier.width(6.dp))
-      Text(
-        text = stringResource(R.string.action_calculate),
-        style = MaterialTheme.typography.labelLarge,
-        maxLines = 1,
-      )
     }
 
-    Button(
-      onClick = onExecuteLimitClicked,
-      enabled = !isCalculating && !isExecuting,
-      interactionSource = execInteraction,
-      shape = CircleShape,
-      colors =
-        ButtonDefaults.buttonColors(
-          containerColor = execColor,
-          contentColor = tradingColors.onExecuteRed,
-          disabledContainerColor = execColor,
-          disabledContentColor = tradingColors.onExecuteRed.copy(alpha = 0.7f),
-        ),
-      contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+    // Sober institutional crimson Ejecutar LIMIT button (subtle pulse when ready)
+    Box(
+      contentAlignment = Alignment.Center,
       modifier =
         Modifier.weight(1.15f)
-          .height(52.dp)
+          .height(50.dp)
           .springPress(execInteraction)
-          .clip(CircleShape)
-          .pulsingGlowBorder(
-            color = androidx.compose.ui.graphics.Color.White,
-            cornerRadius = 26.dp,
-            isActive = hasValidCalculation && !isExecuting,
-            strokeWidth = 1.6.dp,
-            minAlpha = 0.18f,
-            maxAlpha = 0.72f,
-            durationMs = 1350,
+          .clip(RoundedCornerShape(16.dp))
+          .background(execBrush, RoundedCornerShape(16.dp))
+          .border(
+            width = 1.dp,
+            brush =
+              Brush.verticalGradient(
+                colors =
+                  listOf(
+                    Color.White.copy(alpha = 0.20f),
+                    Color.White.copy(alpha = 0.04f),
+                  )
+              ),
+            shape = RoundedCornerShape(16.dp),
           )
-          .liquidShimmerSweep(isActive = hasValidCalculation && !isExecuting, alpha = 0.22f, durationMs = 2600)
+          .pulsingGlowBorder(
+            color = tradingColors.shortAccent,
+            cornerRadius = 16.dp,
+            isActive = hasValidCalculation && !isExecuting,
+            strokeWidth = 1.4.dp,
+            minAlpha = 0.16f,
+            maxAlpha = 0.65f,
+            durationMs = 1500,
+          )
+          .clickable(
+            interactionSource = execInteraction,
+            indication = null,
+            enabled = execEnabled,
+            onClick = onExecuteLimitClicked,
+          )
           .testTag("execute_limit_button"),
     ) {
-      if (isExecuting) {
-        CircularProgressIndicator(
-          modifier = Modifier.size(18.dp),
-          strokeWidth = 2.dp,
-          color = tradingColors.onExecuteRed,
-        )
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(
-          text = "Enviando...",
-          style = MaterialTheme.typography.labelLarge,
-          maxLines = 1,
-        )
-      } else {
-        Icon(
-          imageVector = Icons.Rounded.Bolt,
-          contentDescription = null,
-          modifier = Modifier.size(18.dp),
-        )
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(
-          text = stringResource(R.string.action_execute_limit),
-          style = MaterialTheme.typography.labelLarge,
-          maxLines = 1,
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+        modifier = Modifier.padding(horizontal = 14.dp),
+      ) {
+        if (isExecuting) {
+          CircularProgressIndicator(
+            modifier = Modifier.size(18.dp),
+            strokeWidth = 2.dp,
+            color = execContentColor,
+          )
+          Spacer(modifier = Modifier.width(6.dp))
+          Text(
+            text = "Enviando...",
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = execContentColor,
+            maxLines = 1,
+          )
+        } else {
+          Icon(
+            imageVector = Icons.Rounded.Bolt,
+            contentDescription = null,
+            tint = execContentColor,
+            modifier = Modifier.size(17.dp),
+          )
+          Spacer(modifier = Modifier.width(6.dp))
+          Text(
+            text = stringResource(R.string.action_execute_limit),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = execContentColor,
+            maxLines = 1,
+          )
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun FloatingNavPillItem(
+  label: String,
+  icon: androidx.compose.ui.graphics.vector.ImageVector,
+  selected: Boolean,
+  accentColor: Color,
+  showPulseDot: Boolean,
+  badgeCount: Int,
+  badgeColor: Color,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val interaction = remember { MutableInteractionSource() }
+  val contentColor by
+    animateColorAsState(
+      targetValue =
+        if (selected) MaterialTheme.colorScheme.onSurface
+        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+      animationSpec = tween(durationMillis = 160),
+      label = "pill_nav_fg",
+    )
+  val pillBg =
+    if (selected) Color.White.copy(alpha = 0.085f) else Color.Transparent
+  val pillBorder =
+    if (selected) accentColor.copy(alpha = 0.34f) else Color.Transparent
+
+  Box(
+    contentAlignment = Alignment.Center,
+    modifier =
+      modifier
+        .heightIn(min = 48.dp)
+        .springPress(interaction, pressedScale = 0.94f)
+        .clip(CircleShape)
+        .background(pillBg, CircleShape)
+        .border(0.9.dp, pillBorder, CircleShape)
+        .clickable(
+          interactionSource = interaction,
+          indication = null,
+          onClick = onClick,
+        ),
+  ) {
+    Row(
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
+      modifier = Modifier.padding(horizontal = 12.dp),
+    ) {
+      Icon(
+        imageVector = icon,
+        contentDescription = label,
+        tint = if (selected) accentColor else contentColor,
+        modifier = Modifier.size(18.dp),
+      )
+      Text(
+        text = label,
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+        color = contentColor,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+      if (badgeCount > 0) {
+        Surface(
+          color = badgeColor.copy(alpha = 0.22f),
+          shape = CircleShape,
+          modifier = Modifier.border(0.7.dp, badgeColor.copy(alpha = 0.55f), CircleShape),
+        ) {
+          Text(
+            text = "$badgeCount",
+            fontFamily = JetBrainsMonoFontFamily,
+            fontSize = 9.5.sp,
+            fontWeight = FontWeight.Bold,
+            color = badgeColor,
+            modifier = Modifier.padding(horizontal = 5.5.dp, vertical = 1.dp),
+          )
+        }
+      } else if (showPulseDot) {
+        PulsingStatusDot(
+          color = accentColor,
+          isActive = true,
+          dotSize = 4.5.dp,
         )
       }
     }

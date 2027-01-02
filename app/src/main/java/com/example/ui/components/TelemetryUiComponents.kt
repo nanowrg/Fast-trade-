@@ -393,29 +393,26 @@ fun HighlightStatCard(
   val shape = RoundedCornerShape(cornerRadius)
   val bgBrush =
     remember(isVibrantPositive, tradingColors.longAccent, tradingColors.cardElevated, glass.isLight) {
-      if (isVibrantPositive) {
-        Brush.verticalGradient(
-          colors = listOf(Color(0xFF83EA7E), Color(0xFF4EC755), Color(0xFF2EA33B)),
-        )
-      } else {
-        Brush.verticalGradient(
-          colors = listOf(glass.fillTop, glass.fillBottom),
-        )
-      }
+      Brush.verticalGradient(
+        colors = listOf(glass.fillTop, glass.fillBottom),
+      )
     }
-  val titleColor = if (isVibrantPositive) Color.White else MaterialTheme.colorScheme.onSurface
-  val subtitleColor =
-    if (isVibrantPositive) Color.White.copy(alpha = 0.84f)
-    else MaterialTheme.colorScheme.onSurfaceVariant
-  val valueColor = if (isVibrantPositive) Color.White else MaterialTheme.colorScheme.onSurface
+  val titleColor = MaterialTheme.colorScheme.onSurface
+  val subtitleColor = MaterialTheme.colorScheme.onSurfaceVariant
+  val valueColor =
+    if (isVibrantPositive) tradingColors.longAccent else MaterialTheme.colorScheme.onSurface
   val resolvedDeltaColor =
     deltaColor
-      ?: if (isVibrantPositive) Color.White.copy(alpha = 0.90f)
+      ?: if (isVibrantPositive) tradingColors.longAccent
       else tradingColors.shortAccent
   val borderBrush =
     if (isVibrantPositive) {
       Brush.linearGradient(
-        colors = listOf(Color.White.copy(alpha = 0.42f), Color.White.copy(alpha = 0.12f)),
+        colors =
+          listOf(
+            tradingColors.longAccent.copy(alpha = 0.28f),
+            glass.specularBottom,
+          ),
       )
     } else {
       Brush.linearGradient(
@@ -433,8 +430,16 @@ fun HighlightStatCard(
         .let { if (onClick != null) it.springPress(interaction) else it }
         .clip(shape)
         .background(bgBrush)
-        .liquidShimmerSweep(isActive = isVibrantPositive, alpha = 0.16f, durationMs = 3800)
         .border(1.dp, borderBrush, shape)
+        .pulsingGlowBorder(
+          color = tradingColors.longAccent,
+          cornerRadius = cornerRadius,
+          isActive = isVibrantPositive,
+          strokeWidth = 1.dp,
+          minAlpha = 0.08f,
+          maxAlpha = 0.34f,
+          durationMs = 2200,
+        )
         .let {
           if (onClick != null) {
             it.clickable(interactionSource = interaction, indication = null, onClick = onClick)
@@ -447,17 +452,16 @@ fun HighlightStatCard(
         val cy = size.height * 0.86f
         val baseR = size.minDimension * 0.34f
         val dotColor =
-          if (isVibrantPositive) Color.White.copy(alpha = 0.18f)
-          else if (glass.isLight) Color.Black.copy(alpha = 0.08f)
-          else Color.White.copy(alpha = 0.09f)
+          if (glass.isLight) Color.Black.copy(alpha = 0.06f)
+          else Color.White.copy(alpha = 0.05f)
         val ringColor =
-          if (isVibrantPositive) Color.White.copy(alpha = 0.80f)
-          else if (glass.isLight) Color.Black.copy(alpha = 0.38f)
-          else Color.White.copy(alpha = 0.65f)
+          if (isVibrantPositive) tradingColors.longAccent.copy(alpha = 0.38f)
+          else if (glass.isLight) Color.Black.copy(alpha = 0.22f)
+          else Color.White.copy(alpha = 0.22f)
         val centerDotColor =
-          if (isVibrantPositive) Color(0xFF1A5A20) else tradingColors.shortAccent
+          if (isVibrantPositive) tradingColors.longAccent else tradingColors.shortAccent
 
-        // Concentric perforated telemetry rings
+        // Concentric perforated telemetry rings (sober monochrome)
         for (ring in 1..3) {
           val radius = baseR * (0.42f + ring * 0.28f)
           val count = 10 + ring * 6
@@ -466,7 +470,7 @@ fun HighlightStatCard(
             val dx = cx + (cos(angle) * radius).toFloat()
             val dy = cy + (sin(angle) * radius).toFloat()
             if (dy <= size.height && dy >= size.height * 0.38f) {
-              drawCircle(color = dotColor, radius = 2.dp.toPx(), center = Offset(dx, dy))
+              drawCircle(color = dotColor, radius = 1.8.dp.toPx(), center = Offset(dx, dy))
             }
           }
         }
@@ -476,21 +480,21 @@ fun HighlightStatCard(
           color = ringColor,
           radius = baseR * 0.62f,
           center = Offset(cx, cy),
-          style = Stroke(width = 1.4.dp.toPx(), pathEffect = dashEffect),
+          style = Stroke(width = 1.2.dp.toPx(), pathEffect = dashEffect),
         )
 
-        // Subtle telemetry scatter nodes
         val node1 = Offset(cx + baseR * 0.55f, cy - baseR * 0.28f)
         val node2 = Offset(cx - baseR * 0.50f, cy - baseR * 0.34f)
-        drawCircle(Color.White, 4.dp.toPx(), node1)
-        drawCircle(if (isVibrantPositive) Color(0xFF1D6E25) else Color(0xFF0A0C0A), 1.8.dp.toPx(), node1)
+        drawCircle(Color.White.copy(alpha = 0.72f), 3.4.dp.toPx(), node1)
+        drawCircle(Color(0xFF0A0C10), 1.6.dp.toPx(), node1)
 
         if (!isVibrantPositive) {
-          drawCircle(tradingColors.shortAccent, 4.dp.toPx(), node2)
-          drawCircle(Color(0xFF0A0C0A), 1.8.dp.toPx(), node2)
+          drawCircle(tradingColors.shortAccent.copy(alpha = 0.85f), 3.4.dp.toPx(), node2)
+          drawCircle(Color(0xFF0A0C10), 1.6.dp.toPx(), node2)
         } else {
-          drawCircle(Color.White, 5.dp.toPx(), Offset(cx, cy))
-          drawCircle(centerDotColor, 2.2.dp.toPx(), Offset(cx, cy))
+          drawCircle(centerDotColor.copy(alpha = 0.24f), 6.5.dp.toPx(), Offset(cx, cy))
+          drawCircle(centerDotColor, 3.8.dp.toPx(), Offset(cx, cy))
+          drawCircle(Color(0xFF0A0C10), 1.7.dp.toPx(), Offset(cx, cy))
         }
       }
     }

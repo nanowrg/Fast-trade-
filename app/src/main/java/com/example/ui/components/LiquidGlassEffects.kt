@@ -126,10 +126,10 @@ fun Modifier.liquidGlassSurface(
     }
 
   val topBorder =
-    specularAccent?.copy(alpha = if (glass.isLight) 0.54f else 0.46f)
+    specularAccent?.copy(alpha = if (glass.isLight) 0.48f else 0.32f)
       ?: if (elevated) glass.navBorderTop else glass.specularTop
   val bottomBorder =
-    specularAccent?.copy(alpha = 0.14f)
+    specularAccent?.copy(alpha = if (glass.isLight) 0.14f else 0.10f)
       ?: if (elevated) glass.navBorderBottom else glass.specularBottom
   val sheen = glass.sheenTint
   val isCircle = shape == CircleShape
@@ -184,8 +184,20 @@ fun LiquidGlassAmbientBackdrop(
 ) {
   val glass = LocalLiquidGlassPalette.current
   val tradingColors = LocalTradingColors.current
-  val secColor = secondaryAccent ?: tradingColors.longAccent
 
+  if (!glass.isLight) {
+    // Pure, serious AMOLED black canvas — zero colorful aurora wash
+    Box(
+      modifier =
+        modifier
+          .fillMaxSize()
+          .background(MaterialTheme.colorScheme.background),
+      content = content,
+    )
+    return
+  }
+
+  val secColor = secondaryAccent ?: tradingColors.longAccent
   val driftTransition = rememberInfiniteTransition(label = "liquid_orbs_drift")
   val driftA by
     driftTransition.animateFloat(
@@ -193,91 +205,35 @@ fun LiquidGlassAmbientBackdrop(
       targetValue = 1f,
       animationSpec =
         infiniteRepeatable(
-          animation = tween(durationMillis = 10400, easing = FastOutSlowInEasing),
+          animation = tween(durationMillis = 12000, easing = FastOutSlowInEasing),
           repeatMode = RepeatMode.Reverse,
         ),
       label = "orb_drift_a",
     )
-  val driftB by
-    driftTransition.animateFloat(
-      initialValue = 1f,
-      targetValue = 0f,
-      animationSpec =
-        infiniteRepeatable(
-          animation = tween(durationMillis = 13200, easing = FastOutSlowInEasing),
-          repeatMode = RepeatMode.Reverse,
-        ),
-      label = "orb_drift_b",
-    )
 
-  val orbPrimaryBrush =
-    remember(primaryAccent, glass.orbPrimaryAlpha) {
+  val orbLightBrush =
+    remember(primaryAccent, secColor) {
       Brush.radialGradient(
-        colors =
-          listOf(
-            primaryAccent.copy(alpha = glass.orbPrimaryAlpha),
-            primaryAccent.copy(alpha = glass.orbPrimaryAlpha * 0.35f),
-            Color.Transparent,
-          )
-      )
-    }
-  val orbSecondaryBrush =
-    remember(secColor, glass.orbSecondaryAlpha) {
-      Brush.radialGradient(
-        colors =
-          listOf(
-            secColor.copy(alpha = glass.orbSecondaryAlpha),
-            secColor.copy(alpha = glass.orbSecondaryAlpha * 0.28f),
-            Color.Transparent,
-          )
-      )
-    }
-  val orbBottomBrush =
-    remember(primaryAccent, glass.orbSecondaryAlpha) {
-      Brush.radialGradient(
-        colors =
-          listOf(
-            primaryAccent.copy(alpha = glass.orbSecondaryAlpha * 0.85f),
-            Color.Transparent,
-          )
+        colors = listOf(primaryAccent.copy(alpha = 0.08f), Color.Transparent)
       )
     }
 
-  Box(modifier = modifier.fillMaxSize()) {
-    // Pure GPU translation-only ambient field (zero relayout, zero offscreen blur overhead)
+  Box(
+    modifier =
+      modifier
+        .fillMaxSize()
+        .background(MaterialTheme.colorScheme.background),
+  ) {
     Box(
       modifier =
         Modifier.align(Alignment.TopStart)
           .size(340.dp)
           .graphicsLayer {
-            translationX = (-104.dp.toPx() + driftA * 60.dp.toPx())
-            translationY = (-80.dp.toPx() + driftB * 44.dp.toPx())
+            translationX = (-100.dp.toPx() + driftA * 32.dp.toPx())
+            translationY = (-80.dp.toPx())
           }
-          .background(brush = orbPrimaryBrush, shape = CircleShape)
+          .background(brush = orbLightBrush, shape = CircleShape)
     )
-
-    Box(
-      modifier =
-        Modifier.align(Alignment.CenterEnd)
-          .size(320.dp)
-          .graphicsLayer {
-            translationX = (118.dp.toPx() - driftB * 52.dp.toPx())
-            translationY = (-46.dp.toPx() + driftA * 58.dp.toPx())
-          }
-          .background(brush = orbSecondaryBrush, shape = CircleShape)
-    )
-
-    Box(
-      modifier =
-        Modifier.align(Alignment.BottomCenter)
-          .size(360.dp)
-          .graphicsLayer {
-            translationX = (-28.dp.toPx() + driftA * 54.dp.toPx())
-            translationY = (112.dp.toPx() - driftB * 28.dp.toPx())
-          }
-          .background(brush = orbBottomBrush, shape = CircleShape)
-    )
-
     content()
   }
 }

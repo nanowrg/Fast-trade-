@@ -81,20 +81,20 @@ fun buildLiquidGlassPalette(
   } else {
     LiquidGlassPalette(
       isLight = false,
-      fillTop = Color.White.copy(alpha = 0.085f),
-      fillBottom = cardElevated.copy(alpha = 0.80f),
-      specularTop = Color.White.copy(alpha = 0.24f),
-      specularBottom = outline.copy(alpha = 0.26f),
-      sheenTint = Color.White.copy(alpha = 0.10f),
-      orbPrimaryAlpha = 0.17f,
-      orbSecondaryAlpha = 0.11f,
-      navFillTop = Color.White.copy(alpha = 0.13f),
-      navFillBottom = cardElevated.copy(alpha = 0.86f),
-      navBorderTop = Color.White.copy(alpha = 0.30f),
-      navBorderBottom = Color.White.copy(alpha = 0.08f),
-      separator = Color(0x99545458), // Official iOS Dark separator (~60% alpha)
-      tertiaryFill = Color(0x3D767680), // Official iOS Dark tertiarySystemFill
-      secondaryFill = Color(0x52787880), // Official iOS Dark secondarySystemFill
+      fillTop = Color(0xFF101216).copy(alpha = 0.94f),
+      fillBottom = cardElevated.copy(alpha = 0.98f),
+      specularTop = Color.White.copy(alpha = 0.14f),
+      specularBottom = outline.copy(alpha = 0.22f),
+      sheenTint = Color.White.copy(alpha = 0.03f),
+      orbPrimaryAlpha = 0.0f,
+      orbSecondaryAlpha = 0.0f,
+      navFillTop = Color(0xFF111318).copy(alpha = 0.95f),
+      navFillBottom = Color(0xFF060709).copy(alpha = 0.98f),
+      navBorderTop = Color.White.copy(alpha = 0.18f),
+      navBorderBottom = Color.White.copy(alpha = 0.06f),
+      separator = Color(0x66545458),
+      tertiaryFill = Color(0x2E767680),
+      secondaryFill = Color(0x3D787880),
     )
   }
 
